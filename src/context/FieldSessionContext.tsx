@@ -670,11 +670,19 @@ export const FieldSessionProvider: React.FC<FieldSessionProviderProps> = ({
               claimedTime: formatMarketTime(e.claimedCheckInTime, e.marketCode || currentUser.marketCode),
               claimedDuration: 'Activity Claim',
               submissionLag: formatExceptionSubmissionLag(e.claimedCheckInTime, e.actualSubmissionTime || e.submittedAt),
-              status: e.status === 'approved' ? 'approved_unverified' : e.status === 'rejected' ? 'rejected' : 'pending_review',
+              status:
+                e.status === 'approved'
+                  ? 'approved_unverified'
+                  : e.status === 'rejected'
+                  ? 'rejected'
+                  : e.status === 'escalated'
+                  ? 'escalated'
+                  : 'pending_review',
               submittedAt: new Date(e.actualSubmissionTime || e.submittedAt).toLocaleString(),
               submittedAtIso: e.actualSubmissionTime || e.submittedAt,
               claimedAtIso: e.claimedCheckInTime,
               managerComment: e.decisionReason || undefined,
+              decisionDate: e.reviewedAt ? new Date(e.reviewedAt).toLocaleString() : undefined,
               decidedBy: e.reviewedByName || undefined,
               repName: currentUser.name,
               accuracy: 'Not Captured (Location Unverified)',

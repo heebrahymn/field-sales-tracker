@@ -31,6 +31,21 @@ export const ExceptionsWorkbenchView: React.FC = () => {
     refreshBranches?.();
   }, [refreshExceptions, refreshBranches]);
 
+  // Keep salesperson's exception statuses synchronized whenever tab regains focus
+  useEffect(() => {
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshExceptions();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [refreshExceptions]);
+
   const handleViewEvidencePhoto = async (exc: (typeof exceptions)[number]) => {
     if (!exc.supportingEvidenceUrl) return;
     setOpeningPhotoId(exc.id);
@@ -223,18 +238,40 @@ export const ExceptionsWorkbenchView: React.FC = () => {
 
               {/* Manager Decision Audit Box if reviewed */}
               {exc.managerComment && (
-                <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-brand-blue flex items-center gap-1 text-[11px]">
+                <div
+                  className={`p-3 rounded-lg border text-xs space-y-1 ${
+                    exc.status === 'rejected'
+                      ? 'bg-rose-50/70 border-rose-200'
+                      : exc.status === 'escalated'
+                      ? 'bg-purple-50/70 border-purple-200'
+                      : 'bg-blue-50/60 border-blue-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`font-bold flex items-center gap-1 text-[11px] ${
+                        exc.status === 'rejected'
+                          ? 'text-rose-800'
+                          : exc.status === 'escalated'
+                          ? 'text-purple-800'
+                          : 'text-brand-blue'
+                      }`}
+                    >
                       <UserCheck className="w-3.5 h-3.5" /> Sales Head Review Decision
                     </span>
-                    <span className="text-[10px] text-slate-500 font-mono">{exc.decisionDate}</span>
+                    {exc.decisionDate && (
+                      <span className="text-[10px] text-slate-500 font-mono">{exc.decisionDate}</span>
+                    )}
                   </div>
                   <p className="text-slate-800 text-[11px] leading-relaxed">
                     &quot;{exc.managerComment}&quot;
                   </p>
                   <p className="text-[9px] text-slate-500 italic pt-0.5">
-                    * Retains audit status: Manager Approved — Location Unverified.
+                    {exc.status === 'rejected'
+                      ? '* Exception rejected by Country Sales Head.'
+                      : exc.status === 'escalated'
+                      ? '* Escalated to HQ Administrator for further review.'
+                      : '* Retains audit status: Manager Approved — Location Unverified.'}
                   </p>
                 </div>
               )}

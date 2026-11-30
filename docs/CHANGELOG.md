@@ -26,8 +26,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Live Duplicate Detection & Existing-Client Branching (`RegisterBranchModal.tsx`, `FieldSessionContext.tsx`, `VisitWorkflowView.tsx`):** Refreshes live market branches on modal open, adds double-tap submission locking, flags duplicate pending/approved client companies and `(company + branch name / street address)` matches with clear warnings, blocks duplicate submissions, offers a 1-click switch to **Existing Client Location** to add a distinct new branch under an existing client (preserving shared company switchboard phone support), and blocks duplicate pending GPS pin proposals while keeping rejected or unpinned locations eligible.
 - **Authoritative Server & Service Enforcement (`api/client/register.ts`, `visitService.ts`, `managementService.ts`, `errorMessages.ts`):** Added normalized duplicate branch/company detection returning `HTTP 409 Conflict` on `/api/client/register` and matching checks in `visitService.registerClientBranch` and `managementService.proposeBranchLocationPin`, while preserving detailed user-facing duplicate warnings in `formatUserFriendlyError`.
 
+### Exception Approval Numeric Overflow Fix & Salesperson Status Sync (2026-11-30)
+- **Exception Approval Trigger, Precision & RPC Fix (Migration `00032`):** Added and applied [20261130000032_fix_exception_visit_numeric_overflow.sql](supabase/migrations/20261130000032_fix_exception_visit_numeric_overflow.sql) to bypass synthetic `(0, 0)` PostGIS distance calculation on `exception_visit` rows (preventing `22003: numeric field overflow` in Malawi and Zambia), widen `visits.distance_to_pin_m` to `NUMERIC(12, 2)` and horizontal GPS accuracy columns to `NUMERIC(10, 2)`, and harden `review_salesperson_exception` device/attendance resolution.
+- **Error Toast Styling, Translation & Salesperson Exception Sync (`ExceptionReviewWorkbench.tsx`, `SalesHeadDashboardPreview.tsx`, `errorMessages.ts`, `FieldSessionContext.tsx`, `ExceptionsWorkbenchView.tsx`):** Distinguished error vs. success review toasts (`role="alert"` rose styling on failure), added `22003` / `numeric field overflow` translation to `formatUserFriendlyError`, preserved `escalated` status and `decisionDate` in salesperson exception mapping, fixed decision footnotes per outcome, and refreshed exception statuses automatically on tab focus.
+
 ### Verification
-- **Local Vitest:** Full local suite passed `39/39` test files (`346/346` tests).
+- **Local Vitest:** Full local suite passed `40/40` test files (`349/349` tests).
 - **Quality Gates:** `npm run lint` passed (`0` errors) and `npm run build` (`tsc -b && vite build`) passed cleanly.
 
 ---

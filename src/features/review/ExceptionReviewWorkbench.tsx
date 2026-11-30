@@ -70,6 +70,7 @@ export const ExceptionReviewWorkbench: React.FC<ExceptionReviewWorkbenchProps> =
   const [selectedException, setSelectedException] = useState<ApprovalItem | null>(null);
   const [decisionModalOpen, setDecisionModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastVariant, setToastVariant] = useState<'success' | 'error'>('success');
   const [lightboxPhoto, setLightboxPhoto] = useState<LightboxPhoto | null>(null);
   const [loadingPhotoId, setLoadingPhotoId] = useState<string | null>(null);
   const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
@@ -254,11 +255,13 @@ export const ExceptionReviewWorkbench: React.FC<ExceptionReviewWorkbenchProps> =
             : 'Escalated to HQ Admin';
 
         const shortId = itemId.length > 8 ? itemId.slice(0, 8).toUpperCase() : itemId;
+        setToastVariant('success');
         setToastMessage(
           `Exception #${shortId} marked as "${statusLabel}". Rationale recorded to immutable audit ledger.`
         );
       } catch (err: any) {
         console.error('[ExceptionReviewWorkbench] Exception review failed:', err);
+        setToastVariant('error');
         setToastMessage(formatUserFriendlyError(err, 'review'));
       }
     } else {
@@ -278,6 +281,7 @@ export const ExceptionReviewWorkbench: React.FC<ExceptionReviewWorkbenchProps> =
           : 'Escalated to HQ Admin';
 
       const shortId = itemId.length > 8 ? itemId.slice(0, 8).toUpperCase() : itemId;
+      setToastVariant('success');
       setToastMessage(
         `Exception #${shortId} marked as "${statusLabel}". Rationale recorded to audit log.`
       );
@@ -321,10 +325,27 @@ export const ExceptionReviewWorkbench: React.FC<ExceptionReviewWorkbenchProps> =
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="bg-slate-900 text-white p-4 rounded-xl text-xs flex items-center justify-between shadow-xl border border-slate-700 animate-in fade-in duration-200">
+        <div
+          role={toastVariant === 'error' ? 'alert' : 'status'}
+          className={`p-4 rounded-xl text-xs flex items-center justify-between shadow-xl border animate-in fade-in duration-200 ${
+            toastVariant === 'error'
+              ? 'bg-rose-950 text-white border-rose-700'
+              : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="font-semibold text-emerald-300">{toastMessage}</span>
+            {toastVariant === 'error' ? (
+              <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
+            <span
+              className={`font-semibold ${
+                toastVariant === 'error' ? 'text-rose-200' : 'text-emerald-300'
+              }`}
+            >
+              {toastMessage}
+            </span>
           </div>
           <button
             onClick={() => setToastMessage(null)}

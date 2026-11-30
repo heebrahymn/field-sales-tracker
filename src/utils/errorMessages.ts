@@ -93,6 +93,8 @@ const TECHNICAL_LEAK_PATTERNS: RegExp[] = [
   /\b23514\b/i,
   /\b22p02\b/i,
   /\b22001\b/i,
+  /\b22003\b/i,
+  /numeric field overflow/i,
   /\b08006\b/i,
   /\bpgrst\d+/i,
   /schema cache/i,
@@ -246,6 +248,9 @@ export function formatUserFriendlyError(
   // 6. Field length, missing column value, or invalid input syntax
   if (lower.includes('value too long') || lower.includes('22001')) {
     return 'One of your entries is too long. Please shorten the text and try again.';
+  }
+  if (lower.includes('numeric field overflow') || lower.includes('22003')) {
+    return 'A numeric value in this record exceeded the allowed range. Please retry or contact HQ Admin support.';
   }
   if (lower.includes('not-null constraint') || lower.includes('23502')) {
     return 'Some required information is missing. Please complete all required fields and try again.';

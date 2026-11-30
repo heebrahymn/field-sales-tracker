@@ -115,6 +115,7 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
   const [selectedReviewItem, setSelectedReviewItem] = useState<ApprovalItem | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [feedbackVariant, setFeedbackVariant] = useState<'success' | 'error'>('success');
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [summaryTimeframe, setSummaryTimeframe] = useState<'daily' | 'weekly' | 'quarterly'>('daily');
 
@@ -403,11 +404,13 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
         await loadDashboardData();
         emitBadgeCountsChanged();
       }
+      setFeedbackVariant('success');
       setFeedbackMessage(
         `Decision for #${shortId} (${selectedReviewItem?.title || 'Review Item'}): ${decision.toUpperCase()}. Rationale: "${reason.slice(0, 35)}..." Logged to immutable audit ledger.`
       );
     } catch (err: any) {
       console.error(`[SalesHeadDashboardPreview] Review action failed for #${shortId}:`, err);
+      setFeedbackVariant('error');
       setFeedbackMessage(formatUserFriendlyError(err, 'review'));
     }
   };
@@ -416,8 +419,21 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
     <div className="space-y-6 select-none">
       {/* Toast Notification */}
       {feedbackMessage && (
-        <div className="bg-slate-900 text-white p-3.5 rounded-xl text-xs flex items-center justify-between shadow-lg border border-slate-700 animate-in fade-in duration-200">
-          <span className="font-semibold text-emerald-300">{feedbackMessage}</span>
+        <div
+          role={feedbackVariant === 'error' ? 'alert' : 'status'}
+          className={`p-3.5 rounded-xl text-xs flex items-center justify-between shadow-lg border animate-in fade-in duration-200 ${
+            feedbackVariant === 'error'
+              ? 'bg-rose-950 text-white border-rose-700'
+              : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
+          <span
+            className={`font-semibold ${
+              feedbackVariant === 'error' ? 'text-rose-200' : 'text-emerald-300'
+            }`}
+          >
+            {feedbackMessage}
+          </span>
           <button
             onClick={() => setFeedbackMessage(null)}
             className="text-slate-400 hover:text-white font-bold ml-3 text-xs"
