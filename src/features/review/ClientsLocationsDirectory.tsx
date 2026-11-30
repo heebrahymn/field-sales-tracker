@@ -44,11 +44,17 @@ export const ClientsLocationsDirectory: React.FC = () => {
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Exclude decommissioned/inactive sites from Country Sales Head & operational directory
+  const visibleBranches = useMemo(
+    () => branches.filter((b) => b.operatingStatus !== 'inactive'),
+    [branches]
+  );
+
   // Group branches under distinct parent client organisations
   const clientGroups: ClientGroup[] = useMemo(() => {
     const groupMap = new Map<string, ClientBranch[]>();
 
-    branches.forEach((b) => {
+    visibleBranches.forEach((b) => {
       const existing = groupMap.get(b.companyName) || [];
       existing.push(b);
       groupMap.set(b.companyName, existing);
@@ -69,7 +75,7 @@ export const ClientsLocationsDirectory: React.FC = () => {
     });
 
     return groups.sort((a, b) => a.clientName.localeCompare(b.clientName));
-  }, [branches]);
+  }, [visibleBranches]);
 
   // Filter client groups based on search query and mode
   const filteredGroups = useMemo(() => {
@@ -105,9 +111,9 @@ export const ClientsLocationsDirectory: React.FC = () => {
   }, [clientGroups, searchQuery, filterMode]);
 
   const totalClientsCount = clientGroups.length;
-  const totalLocationsCount = branches.length;
-  const pendingLocationsCount = branches.filter((b) => b.status === 'pending_approval').length;
-  const approvedLocationsCount = branches.filter((b) => b.status === 'approved').length;
+  const totalLocationsCount = visibleBranches.length;
+  const pendingLocationsCount = visibleBranches.filter((b) => b.status === 'pending_approval').length;
+  const approvedLocationsCount = visibleBranches.filter((b) => b.status === 'approved').length;
 
   const handleOpenAddClient = () => {
     setDefaultCompanyForNewLocation(undefined);

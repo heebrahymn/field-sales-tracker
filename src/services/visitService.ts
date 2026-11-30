@@ -318,6 +318,11 @@ export const visitService = {
           query = query.eq('market_code', marketCode);
         }
 
+        // Exclude decommissioned/inactive client locations from field & sales head operational lists
+        if (typeof (query as any)?.neq === 'function') {
+          query = (query as any).neq('operating_status', 'inactive');
+        }
+
         const supportsRange = typeof (query as any)?.range === 'function';
         const pagedQuery = supportsRange
           ? (query as any).range(from, from + PAGE_SIZE - 1)
@@ -331,7 +336,7 @@ export const visitService = {
         }
 
         const chunk = (data as unknown as DatabaseBranchWithDetails[]) || [];
-        allRows.push(...chunk);
+        allRows.push(...chunk.filter((b) => b.operating_status !== 'inactive'));
 
         if (!supportsRange || chunk.length < PAGE_SIZE) {
           break;

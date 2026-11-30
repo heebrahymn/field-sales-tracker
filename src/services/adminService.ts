@@ -370,7 +370,7 @@ export const adminService = {
         .select(`
           id,
           status,
-          branches:branch_id (market_code)
+          branches:branch_id (market_code, operating_status)
         `)
         .in('status', ['pending_approval', 'pending_review']);
 
@@ -425,7 +425,11 @@ export const adminService = {
 
         const mFlags = (flags || []).filter((f) => f.market_code === m.code);
         const mAudits = (audits || []).filter((a) => a.market_code === m.code);
-        const mPins = (pins || []).filter((p: any) => p.branches?.market_code === m.code);
+        const mPins = (pins || []).filter(
+          (p: any) =>
+            p.branches?.market_code === m.code &&
+            p.branches?.operating_status !== 'inactive'
+        );
         const mReplacements = (replacements || []).filter((r) => r.market_code === m.code);
 
         return {

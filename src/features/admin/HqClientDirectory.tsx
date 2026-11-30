@@ -11,7 +11,7 @@ import {
   Search,
   RefreshCw,
   Edit2,
-  Trash2,
+  Ban,
   CheckCircle2,
   XCircle,
   ExternalLink,
@@ -41,6 +41,7 @@ import { useMarketConfig } from '@/context/MarketConfigContext';
 import { MarketCode } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { formatUserFriendlyError } from '@/utils/errorMessages';
+import { emitBadgeCountsChanged } from '@/utils/badgeSync';
 
 export const HqClientDirectory: React.FC = () => {
   const { getActiveMarketRules } = useMarketConfig();
@@ -60,10 +61,10 @@ export const HqClientDirectory: React.FC = () => {
   // Modals state
   const [editingClient, setEditingClient] = useState<HqClientRecord | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
-  const [deletingClient, setDeletingClient] = useState<HqClientRecord | null>(null);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState<boolean>(false);
-  const [deleteReason, setDeleteReason] = useState<string>('');
-  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [decommissioningClient, setDecommissioningClient] = useState<HqClientRecord | null>(null);
+  const [isDecommissionModalOpen, setIsDecommissionModalOpen] = useState<boolean>(false);
+  const [decommissionReason, setDecommissionReason] = useState<string>('');
+  const [isDecommissioning, setIsDecommissioning] = useState<boolean>(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<{ url: string; title: string } | null>(null);
 
   // Pin Approval Modal state
@@ -138,9 +139,10 @@ export const HqClientDirectory: React.FC = () => {
     const active = clients.filter((c) => c.operatingStatus === 'active').length;
     const pending = clients.filter(
       (c) =>
-        c.operatingStatus === 'pending_approval' ||
-        c.locationPin?.status === 'pending_review' ||
-        c.locationPin?.status === 'pending_approval'
+        c.operatingStatus !== 'inactive' &&
+        (c.operatingStatus === 'pending_approval' ||
+          c.locationPin?.status === 'pending_review' ||
+          c.locationPin?.status === 'pending_approval')
     ).length;
     const locPending = clients.filter((c) => c.operatingStatus === 'location_pending').length;
     const inactiveOrRejected = clients.filter(
@@ -178,9 +180,10 @@ export const HqClientDirectory: React.FC = () => {
       if (selectedStatus !== 'all') {
         if (selectedStatus === 'pending_approval') {
           const isPending =
-            c.operatingStatus === 'pending_approval' ||
-            c.locationPin?.status === 'pending_review' ||
-            c.locationPin?.status === 'pending_approval';
+            c.operatingStatus !== 'inactive' &&
+            (c.operatingStatus === 'pending_approval' ||
+              c.locationPin?.status === 'pending_review' ||
+              c.locationPin?.status === 'pending_approval');
           if (!isPending) return false;
         } else if (c.operatingStatus !== selectedStatus) {
           return false;
@@ -309,56 +312,47 @@ export const HqClientDirectory: React.FC = () => {
     }
   };
 
-  // Handle Delete Click
-  const handleOpenDelete = (client: HqClientRecord) => {
-    setDeletingClient(client);
-    setDeleteReason('');
-    setIsDeleteModalOpen(true);
+  // Handle Decommission Click
+  const handleOpenDecommission = (client: HqClientRecord) => {
+    setDecommissioningClient(client);
+    setDecommissionReason('');
+    setIsDecommissionModalOpen(true);
   };
 
-  // Submit Delete or Deactivate
-  const handleConfirmDelete = async () => {
-    if (!deletingClient) return;
-    setIsDeleting(true);
+  // Submit Decommission (marks branch inactive, hides from salesperson & sales head, preserves audit history)
+  const handleConfirmDecommission = async () => {
+    if (!decommissioningClient) return;
+    setIsDecommissioning(true);
     try {
-      const res = await adminService.deleteClientBranch(
-        deletingClient.id,
-        deleteReason.trim() || 'Deleted by HQ Administrator'
+      const deactRes = await adminService.deactivateClientBranch(
+        decommissioningClient.id,
+        decommissionReason.trim() || 'Decommissioned by HQ Administrator'
       );
 
-      if (res.hasHistory) {
-        // Offer or perform deactivation
+      if (deactRes.error) {
+        console.error('[HqClientDirectory] Decommission client failed:', deactRes.error);
         showToast(
           'error',
-          'Site has historical visits/exceptions and cannot be permanently erased. Marking as Inactive instead.'
+          formatUserFriendlyError(deactRes.error, 'admin', 'Unable to decommission this client site right now.')
         );
-        const deactRes = await adminService.deactivateClientBranch(
-          deletingClient.id,
-          deleteReason.trim() || 'Decommissioned by HQ Admin due to operational history'
-        );
-        if (deactRes.error) {
-          console.error('[HqClientDirectory] Deactivate client failed:', deactRes.error);
-          showToast('error', formatUserFriendlyError(deactRes.error, 'admin', 'Unable to mark this client branch inactive right now.'));
-        } else {
-          showToast('info', `Branch "${deletingClient.branchName}" has been safely decommissioned (Inactive).`);
-          setIsDeleteModalOpen(false);
-          setDeletingClient(null);
-          await loadClients();
-        }
-      } else if (res.error) {
-        console.error('[HqClientDirectory] Delete client failed:', res.error);
-        showToast('error', formatUserFriendlyError(res.error, 'admin', 'Unable to delete this client site right now.'));
       } else {
-        showToast('success', `Client site "${deletingClient.branchName}" permanently removed from registry.`);
-        setIsDeleteModalOpen(false);
-        setDeletingClient(null);
+        showToast(
+          'success',
+          `Client site "${decommissioningClient.branchName}" has been decommissioned and hidden from field & sales head lists.`
+        );
+        setIsDecommissionModalOpen(false);
+        setDecommissioningClient(null);
+        emitBadgeCountsChanged();
         await loadClients();
       }
     } catch (err: any) {
-      console.error('[HqClientDirectory] Delete client error:', err);
-      showToast('error', formatUserFriendlyError(err, 'admin', 'Unable to delete this client site right now.'));
+      console.error('[HqClientDirectory] Decommission client error:', err);
+      showToast(
+        'error',
+        formatUserFriendlyError(err, 'admin', 'Unable to decommission this client site right now.')
+      );
     } finally {
-      setIsDeleting(false);
+      setIsDecommissioning(false);
     }
   };
 
@@ -825,10 +819,12 @@ export const HqClientDirectory: React.FC = () => {
           {/* Cards List (rendering paginated clients) */}
           <div className="grid grid-cols-1 gap-3.5">
             {paginatedClients.map((client) => {
+              const isDecommissioned = client.operatingStatus === 'inactive';
               const hasPendingPin =
-                client.operatingStatus === 'pending_approval' ||
-                client.locationPin?.status === 'pending_review' ||
-                client.locationPin?.status === 'pending_approval';
+                !isDecommissioned &&
+                (client.operatingStatus === 'pending_approval' ||
+                  client.locationPin?.status === 'pending_review' ||
+                  client.locationPin?.status === 'pending_approval');
 
               const clientMarket = (client.marketCode as MarketCode) || 'NG';
               const clientRules = getActiveMarketRules(clientMarket);
@@ -1070,16 +1066,28 @@ export const HqClientDirectory: React.FC = () => {
                         Edit Details
                       </Button>
 
-                      {/* Action 3: Delete Client / Branch Site */}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleOpenDelete(client)}
-                        className="text-xs font-bold gap-1.5 h-8 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200/80"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                        Delete Site
-                      </Button>
+                      {/* Action 3: Decommission Client / Branch Site */}
+                      {isDecommissioned ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled
+                          className="text-xs font-bold gap-1.5 h-8 text-slate-400 border-slate-200 bg-slate-50 cursor-not-allowed"
+                        >
+                          <Ban className="w-3.5 h-3.5 text-slate-400" />
+                          Decommissioned
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenDecommission(client)}
+                          className="text-xs font-bold gap-1.5 h-8 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200/80"
+                        >
+                          <Ban className="w-3.5 h-3.5 text-red-500" />
+                          Decommission
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -1350,9 +1358,9 @@ export const HqClientDirectory: React.FC = () => {
       )}
 
       {/* ============================================================== */}
-      {/* MODAL 2: DELETE CLIENT SITE CONFIRMATION                       */}
+      {/* MODAL 2: DECOMMISSION CLIENT SITE CONFIRMATION                 */}
       {/* ============================================================== */}
-      {isDeleteModalOpen && deletingClient && (
+      {isDecommissionModalOpen && decommissioningClient && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150 select-none">
           <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-red-200 overflow-hidden flex flex-col">
             <div className="p-4 bg-red-50 border-b border-red-100 flex items-center gap-3">
@@ -1360,27 +1368,27 @@ export const HqClientDirectory: React.FC = () => {
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-red-900 text-sm">Delete Client Site</h3>
-                <p className="text-[11px] text-red-700">Permanent removal of branch registration</p>
+                <h3 className="font-bold text-red-900 text-sm">Decommission Client Site</h3>
+                <p className="text-[11px] text-red-700">Disable location and hide from field &amp; sales head lists</p>
               </div>
             </div>
 
             <div className="p-5 space-y-3.5 text-xs text-slate-600">
               <p>
-                Are you sure you want to delete <strong className="text-slate-900 font-bold">{deletingClient.branchName}</strong> under <strong className="text-slate-900 font-bold">{deletingClient.organisationName}</strong>?
+                Are you sure you want to decommission <strong className="text-slate-900 font-bold">{decommissioningClient.branchName}</strong> under <strong className="text-slate-900 font-bold">{decommissioningClient.organisationName}</strong>?
               </p>
 
               <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
-                <strong>Audit Compliance Notice:</strong> If this site has existing visit records or salesperson exceptions, it cannot be deleted to preserve enterprise history; it will be marked as <em>Inactive (Decommissioned)</em> instead.
+                <strong>Operational &amp; Audit Impact:</strong> Decommissioning marks this location as <em>Inactive / Decommissioned</em> and hides it from Salesperson and Country Sales Head lists. Historical visits, exceptions, and audit logs remain preserved for HQ oversight.
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">Reason for Deletion / Deactivation *</label>
+                <label className="font-bold text-slate-700">Reason for Decommissioning *</label>
                 <Input
                   type="text"
-                  value={deleteReason}
-                  onChange={(e) => setDeleteReason(e.target.value)}
-                  placeholder="e.g. Erroneous test entry registered by salesperson"
+                  value={decommissionReason}
+                  onChange={(e) => setDecommissionReason(e.target.value)}
+                  placeholder="e.g. Site closed, duplicate registration, or no longer serviced"
                   className="text-xs h-9"
                 />
               </div>
@@ -1390,20 +1398,20 @@ export const HqClientDirectory: React.FC = () => {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setIsDeleteModalOpen(false)}
-                disabled={isDeleting}
+                onClick={() => setIsDecommissionModalOpen(false)}
+                disabled={isDecommissioning}
                 className="text-xs font-bold"
               >
                 Cancel
               </Button>
               <Button
                 size="sm"
-                onClick={handleConfirmDelete}
-                disabled={isDeleting}
+                onClick={handleConfirmDecommission}
+                disabled={isDecommissioning}
                 className="text-xs font-bold bg-red-600 hover:bg-red-700 text-white gap-1.5"
               >
-                {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                Confirm Deletion
+                {isDecommissioning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
+                Confirm Decommission
               </Button>
             </div>
           </div>

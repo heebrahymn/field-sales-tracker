@@ -152,11 +152,13 @@ export const CreateExceptionModal: React.FC<CreateExceptionModalProps> = ({
   }, [mediaStream, isCameraActive]);
 
   const sortedBranches = useMemo(() => {
-    return [...branches].sort((a, b) => {
-      const nameCmp = (a.branchName || '').localeCompare(b.branchName || '');
-      if (nameCmp !== 0) return nameCmp;
-      return (a.address || '').localeCompare(b.address || '');
-    });
+    return branches
+      .filter((b) => b.operatingStatus !== 'inactive')
+      .sort((a, b) => {
+        const nameCmp = (a.branchName || '').localeCompare(b.branchName || '');
+        if (nameCmp !== 0) return nameCmp;
+        return (a.address || '').localeCompare(b.address || '');
+      });
   }, [branches]);
 
   const verifiedBranchesCount = useMemo(

@@ -708,6 +708,7 @@ export const managementService = {
               branch_name,
               street_address,
               market_code,
+              operating_status,
               category,
               switchboard_phone,
               organisations:organisation_id (name),
@@ -738,14 +739,19 @@ export const managementService = {
         return { data: [], error: new Error(error.message) };
       }
 
-      const filtered = (data || []).filter((row: any) => {
+      // Hide decommissioned/inactive client locations from Country Sales Head lists & pending badges
+      const activeRows = (data || []).filter(
+        (row: any) => row.branches?.operating_status !== 'inactive'
+      );
+
+      const filtered = activeRows.filter((row: any) => {
         if (!marketCode || marketCode === 'ALL') return true;
         return row.branches?.market_code === marketCode;
       });
 
-      // Compute shared phone count across branches in this dataset
+      // Compute shared phone count across active branches in this dataset
       const phoneCounts: Record<string, number> = {};
-      (data || []).forEach((row: any) => {
+      activeRows.forEach((row: any) => {
         const phone = row.branches?.switchboard_phone?.trim();
         if (phone) {
           phoneCounts[phone] = (phoneCounts[phone] || 0) + 1;

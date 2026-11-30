@@ -162,7 +162,11 @@ export const BranchApprovalsQueue: React.FC = () => {
     // Test environment fallback: map in-memory context branches for test harness compatibility
     const testMapped: BranchPinRecord[] = isTestEnv
       ? branches
-          .filter((b) => !realPins.some((r) => r.id === b.id || r.branchId === b.id))
+          .filter(
+            (b) =>
+              b.operatingStatus !== 'inactive' &&
+              !realPins.some((r) => r.id === b.id || r.branchId === b.id)
+          )
           .map((b) => ({
             id: b.id,
             type: 'pin_approval' as const,

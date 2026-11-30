@@ -275,10 +275,16 @@ export const VisitWorkflowView: React.FC<VisitWorkflowViewProps> = ({
     return () => clearInterval(interval);
   }, [activeVisit]);
 
+  // Exclude decommissioned/inactive branches from field visit selection
+  const activeBranches = useMemo(
+    () => branches.filter((b) => b.operatingStatus !== 'inactive'),
+    [branches]
+  );
+
   // Distinct client organisations with their physical branches
   const clientOrganisations = useMemo(() => {
     const map = new Map<string, ClientBranch[]>();
-    branches.forEach((b) => {
+    activeBranches.forEach((b) => {
       const list = map.get(b.companyName) || [];
       list.push(b);
       map.set(b.companyName, list);
@@ -287,7 +293,7 @@ export const VisitWorkflowView: React.FC<VisitWorkflowViewProps> = ({
       companyName,
       branches: branchList,
     }));
-  }, [branches]);
+  }, [activeBranches]);
 
   // Filtered client organisations based on search query
   const filteredClients = useMemo(() => {
@@ -310,8 +316,8 @@ export const VisitWorkflowView: React.FC<VisitWorkflowViewProps> = ({
   // Branches belonging to the currently selected client organisation
   const locationsForSelectedClient = useMemo(() => {
     if (!selectedClientName) return [];
-    return branches.filter((b) => b.companyName === selectedClientName);
-  }, [branches, selectedClientName]);
+    return activeBranches.filter((b) => b.companyName === selectedClientName);
+  }, [activeBranches, selectedClientName]);
 
   // Handle client selection
   const handleSelectClient = (companyName: string) => {
@@ -320,7 +326,7 @@ export const VisitWorkflowView: React.FC<VisitWorkflowViewProps> = ({
     setSearchQuery('');
     setHasCapturedPhoto(false);
 
-    const clientBranches = branches.filter((b) => b.companyName === companyName);
+    const clientBranches = activeBranches.filter((b) => b.companyName === companyName);
     if (clientBranches.length === 1) {
       // Auto-select location for single-location clients
       setSelectedBranch(clientBranches[0]);

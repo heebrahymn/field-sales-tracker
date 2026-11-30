@@ -62,8 +62,11 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
     }
   };
 
+  // Exclude decommissioned/inactive locations from salesperson directory
+  const activeBranches = branches.filter((b) => b.operatingStatus !== 'inactive');
+
   // Filtered branch directory
-  const filteredBranches = branches.filter((b) => {
+  const filteredBranches = activeBranches.filter((b) => {
     const matchesSearch =
       b.companyName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       b.branchName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -91,8 +94,8 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
             Clients & Locations
           </h2>
           <p className="text-xs text-slate-500 font-medium">
-            {branches.length} registered sites ({branches.filter((b) => b.status === 'approved').length} verified •{' '}
-            {branches.filter((b) => b.status !== 'approved').length} unverified)
+            {activeBranches.length} registered sites ({activeBranches.filter((b) => b.status === 'approved').length} verified •{' '}
+            {activeBranches.filter((b) => b.status !== 'approved').length} unverified)
           </p>
         </div>
 
@@ -119,7 +122,7 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
       </div>
 
       {/* Pending Registration Banner */}
-      {branches.some((b) => b.status === 'pending_approval') && (
+      {activeBranches.some((b) => b.status === 'pending_approval') && (
         <button
           type="button"
           onClick={() => setFilterMode('pending')}
@@ -127,7 +130,7 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
         >
           <span className="flex items-center gap-2 text-amber-900 font-semibold">
             <Clock className="w-4 h-4 text-amber-700 shrink-0" />
-            {branches.filter((b) => b.status === 'pending_approval').length} client registration(s) awaiting Country Sales Head approval
+            {activeBranches.filter((b) => b.status === 'pending_approval').length} client registration(s) awaiting Country Sales Head approval
           </span>
           <span className="text-[10px] font-bold text-amber-800 underline shrink-0">View</span>
         </button>

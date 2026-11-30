@@ -540,7 +540,8 @@ export const FieldSessionProvider: React.FC<FieldSessionProviderProps> = ({
         if (error) {
           console.warn('[FieldSession] Branches load error:', error.message);
         } else if (dbBranches && (dbBranches.length > 0 || !isTestEnv)) {
-          const mapped: ClientBranch[] = dbBranches.map((b) => {
+          const activeDbBranches = dbBranches.filter((b) => (b as any).operating_status !== 'inactive');
+          const mapped: ClientBranch[] = activeDbBranches.map((b) => {
             const approvedPin = b.branch_location_pins?.find((p) => p.is_active && p.status === 'approved');
             const pendingPin = b.branch_location_pins?.find(
               (p) => p.status === 'pending_review' || p.status === 'pending_approval'
@@ -634,7 +635,7 @@ export const FieldSessionProvider: React.FC<FieldSessionProviderProps> = ({
           currentUser.marketCode
         );
         if (cachedCtx.branchesSnapshot && cachedCtx.branchesSnapshot.length > 0) {
-          setBranches(cachedCtx.branchesSnapshot);
+          setBranches(cachedCtx.branchesSnapshot.filter((b) => b.operatingStatus !== 'inactive'));
         }
       }
     } catch (err) {

@@ -58,9 +58,11 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
     };
   }, []);
 
-  // Distinct list of registered client companies
+  // Distinct list of active/pending registered client companies (excludes decommissioned sites)
   const existingCompanies = useMemo(() => {
-    return Array.from(new Set(branches.map((b) => b.companyName))).sort();
+    return Array.from(
+      new Set(branches.filter((b) => b.operatingStatus !== 'inactive').map((b) => b.companyName))
+    ).sort();
   }, [branches]);
 
   // Mode: Register brand-new business vs add a location to an existing business
