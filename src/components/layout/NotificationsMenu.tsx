@@ -2,9 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { managementService } from '@/services/managementService';
+import { locationAuditService } from '@/services/locationAuditService';
 import { attendanceService } from '@/services/attendanceService';
 import { DesktopNavSection } from '@/components/layout/DesktopSidebar';
-import { BADGE_COUNTS_CHANGED_EVENT, isClientAuditActionRequired } from '@/utils/badgeSync';
+import {
+  BADGE_COUNTS_CHANGED_EVENT,
+  isLocationAuditActionRequired,
+} from '@/utils/badgeSync';
 import {
   Bell,
   CheckCircle2,
@@ -13,12 +17,12 @@ import {
   CheckSquare,
   Smartphone,
   CalendarDays,
-  PhoneCall,
   Building2,
   RefreshCw,
   X,
   ArrowRight,
   Loader2,
+  MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -77,9 +81,9 @@ export const NotificationsMenu: React.FC<NotificationsMenuProps> = ({ onSelectSe
             .select('id', { count: 'exact', head: true })
             .eq('status', 'open'),
           supabase
-            .from('client_audit_records')
+            .from('client_location_audits')
             .select('id', { count: 'exact', head: true })
-            .eq('dispute_status', 'under_investigation'),
+            .eq('hq_decision_status', 'pending'),
         ]);
 
         if (devErr || excErr || branchErr || flagErr) {
@@ -132,10 +136,10 @@ export const NotificationsMenu: React.FC<NotificationsMenuProps> = ({ onSelectSe
           {
             id: 'hq-audits',
             sectionId: 'audits',
-            title: 'Client Audit Disputes',
+            title: 'Location Lifecycle Requests',
             count: auditCount ?? 0,
-            description: `${auditCount ?? 0} disputed client audit ${auditCount === 1 ? 'record' : 'records'} requiring investigation`,
-            icon: PhoneCall,
+            description: `${auditCount ?? 0} location decommission/reactivation ${auditCount === 1 ? 'request' : 'requests'} awaiting HQ decision`,
+            icon: MapPin,
             severity: 'high',
           },
         ];
@@ -150,14 +154,14 @@ export const NotificationsMenu: React.FC<NotificationsMenuProps> = ({ onSelectSe
           managementService.getCountryPendingPins(market),
           managementService.getCountryVerificationFlags(market, 'open'),
           attendanceService.getPendingNonVisitRequests(market),
-          managementService.getClientAuditRecords(market),
+          locationAuditService.getLocationAudits(market),
         ]);
 
         const excCount = excsRes.data?.length ?? 0;
         const pinCount = Array.isArray(pinsRes) ? pinsRes.length : ((pinsRes as any)?.data?.length ?? 0);
         const flagCount = flagsRes.data?.length ?? 0;
         const absCount = absRes.data?.length ?? 0;
-        const auditCount = (auditsRes.data || []).filter(isClientAuditActionRequired).length;
+        const auditCount = (auditsRes.data || []).filter(isLocationAuditActionRequired).length;
 
         const items: NotificationAlert[] = [
           {
@@ -199,10 +203,10 @@ export const NotificationsMenu: React.FC<NotificationsMenuProps> = ({ onSelectSe
           {
             id: 'csh-audits',
             sectionId: 'audits',
-            title: 'Client Audit Calls (5%)',
+            title: 'Location Audits',
             count: auditCount,
-            description: `${auditCount} client verification ${auditCount === 1 ? 'call' : 'calls'} pending completion or resolution`,
-            icon: PhoneCall,
+            description: `${auditCount} location ${auditCount === 1 ? 'audit' : 'audits'} awaiting review or salesperson proof sign-off`,
+            icon: MapPin,
             severity: 'medium',
           },
         ];

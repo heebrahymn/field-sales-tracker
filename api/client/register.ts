@@ -118,37 +118,41 @@ export default async function handler(req: any, res: any) {
         }
       );
       const existingBranches = await existingBranchesResp.json();
-      const activeOrPendingBranches = Array.isArray(existingBranches)
-        ? existingBranches.filter(
-            (b: any) => b?.operating_status !== 'rejected' && b?.operating_status !== 'inactive'
-          )
+      const nonRejectedBranches = Array.isArray(existingBranches)
+        ? existingBranches.filter((b: any) => b?.operating_status !== 'rejected')
         : [];
 
-      const duplicateBranch = activeOrPendingBranches.find(
+      const duplicateBranch = nonRejectedBranches.find(
         (b: any) =>
           (b?.branch_name && normalizeValue(b.branch_name) === normalizeValue(branchName)) ||
           (b?.street_address && normalizeValue(b.street_address) === normalizeValue(streetAddress))
       );
 
       if (duplicateBranch) {
+        const isDecommissioned = duplicateBranch.operating_status === 'inactive';
         const isPending =
           duplicateBranch.operating_status === 'pending_approval' ||
           duplicateBranch.operating_status === 'location_pending';
         return res.status(409).json({
           duplicate: true,
-          duplicateType: 'branch_exists',
+          duplicateType: isDecommissioned ? 'branch_decommissioned' : 'branch_exists',
           existingStatus: duplicateBranch.operating_status,
           existingBranchName: duplicateBranch.branch_name,
           existingCompanyName: resolvedOrgName,
-          error: isPending
+          error: isDecommissioned
+            ? `Duplicate / Decommissioned location: "${resolvedOrgName} — ${duplicateBranch.branch_name}" already exists in your market and has been decommissioned by HQ Admin. Re-registration is not permitted; ask your Country Sales Head or HQ Admin if this site should be reactivated.`
+            : isPending
             ? `Duplicate client submission: "${resolvedOrgName} — ${duplicateBranch.branch_name}" has already been submitted and is currently awaiting Country Sales Head approval. To add a different branch for this client, select "Existing Client Location" and enter the new branch name and address.`
             : `Duplicate client location: "${resolvedOrgName} — ${duplicateBranch.branch_name}" is already registered and approved in your market. To add another branch for this client, select "Existing Client Location" and enter a distinct branch name and address.`,
         });
       }
 
-      // Prevent resubmitting an already-registered/pending client as a brand-new client company
-      if (registrationMode === 'new' && activeOrPendingBranches.length > 0) {
-        const hasPendingOnly = activeOrPendingBranches.every(
+      // Prevent resubmitting an already-registered/pending/decommissioned client as a brand-new client company
+      if (registrationMode === 'new' && nonRejectedBranches.length > 0) {
+        const hasOnlyDecommissioned = nonRejectedBranches.every(
+          (b: any) => b?.operating_status === 'inactive'
+        );
+        const hasPendingOnly = nonRejectedBranches.every(
           (b: any) =>
             b?.operating_status === 'pending_approval' || b?.operating_status === 'location_pending'
         );
@@ -156,7 +160,9 @@ export default async function handler(req: any, res: any) {
           duplicate: true,
           duplicateType: 'company_exists',
           existingCompanyName: resolvedOrgName,
-          error: hasPendingOnly
+          error: hasOnlyDecommissioned
+            ? `Duplicate client: "${resolvedOrgName}" already exists in your market with a decommissioned location. You cannot re-register a decommissioned site; switch to "Existing Client Location" only if adding a separate new branch.`
+            : hasPendingOnly
             ? `Duplicate new client: "${resolvedOrgName}" has already been submitted for approval. To add another branch for this client, switch to "Existing Client Location" and select "${resolvedOrgName}".`
             : `Duplicate new client: "${resolvedOrgName}" is already registered in your market. To add a new branch for this client, switch to "Existing Client Location" and select "${resolvedOrgName}".`,
         });

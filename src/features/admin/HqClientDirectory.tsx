@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Edit2,
   Ban,
+  RotateCcw,
   CheckCircle2,
   XCircle,
   ExternalLink,
@@ -65,6 +66,10 @@ export const HqClientDirectory: React.FC = () => {
   const [isDecommissionModalOpen, setIsDecommissionModalOpen] = useState<boolean>(false);
   const [decommissionReason, setDecommissionReason] = useState<string>('');
   const [isDecommissioning, setIsDecommissioning] = useState<boolean>(false);
+  const [reactivatingClient, setReactivatingClient] = useState<HqClientRecord | null>(null);
+  const [isReactivateModalOpen, setIsReactivateModalOpen] = useState<boolean>(false);
+  const [reactivateReason, setReactivateReason] = useState<string>('');
+  const [isReactivating, setIsReactivating] = useState<boolean>(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<{ url: string; title: string } | null>(null);
 
   // Pin Approval Modal state
@@ -353,6 +358,55 @@ export const HqClientDirectory: React.FC = () => {
       );
     } finally {
       setIsDecommissioning(false);
+    }
+  };
+
+  // Handle Reactivate Click
+  const handleOpenReactivate = (client: HqClientRecord) => {
+    setReactivatingClient(client);
+    setReactivateReason('');
+    setIsReactivateModalOpen(true);
+  };
+
+  // Submit Reactivate (restores branch operating_status to active with mandatory audit rationale)
+  const handleConfirmReactivate = async () => {
+    if (!reactivatingClient) return;
+    if (!reactivateReason.trim()) {
+      showToast('error', 'Please enter an audit reason before reactivating this site.');
+      return;
+    }
+
+    setIsReactivating(true);
+    try {
+      const reactRes = await adminService.reactivateClientBranch(
+        reactivatingClient.id,
+        reactivateReason.trim()
+      );
+
+      if (reactRes.error) {
+        console.error('[HqClientDirectory] Reactivate client failed:', reactRes.error);
+        showToast(
+          'error',
+          formatUserFriendlyError(reactRes.error, 'admin', 'Unable to reactivate this client site right now.')
+        );
+      } else {
+        showToast(
+          'success',
+          `Client site "${reactivatingClient.branchName}" has been reactivated and is visible on active field & sales head lists.`
+        );
+        setIsReactivateModalOpen(false);
+        setReactivatingClient(null);
+        emitBadgeCountsChanged();
+        await loadClients();
+      }
+    } catch (err: any) {
+      console.error('[HqClientDirectory] Reactivate client error:', err);
+      showToast(
+        'error',
+        formatUserFriendlyError(err, 'admin', 'Unable to reactivate this client site right now.')
+      );
+    } finally {
+      setIsReactivating(false);
     }
   };
 
@@ -1066,17 +1120,28 @@ export const HqClientDirectory: React.FC = () => {
                         Edit Details
                       </Button>
 
-                      {/* Action 3: Decommission Client / Branch Site */}
+                      {/* Action 3: Decommission / Reactivate Client / Branch Site */}
                       {isDecommissioned ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled
-                          className="text-xs font-bold gap-1.5 h-8 text-slate-400 border-slate-200 bg-slate-50 cursor-not-allowed"
-                        >
-                          <Ban className="w-3.5 h-3.5 text-slate-400" />
-                          Decommissioned
-                        </Button>
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled
+                            className="text-xs font-bold gap-1.5 h-8 text-slate-400 border-slate-200 bg-slate-50 cursor-not-allowed"
+                          >
+                            <Ban className="w-3.5 h-3.5 text-slate-400" />
+                            Decommissioned
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenReactivate(client)}
+                            className="text-xs font-bold gap-1.5 h-8 text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-300 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
+                            Reactivate Site
+                          </Button>
+                        </>
                       ) : (
                         <Button
                           variant="outline"
@@ -1447,6 +1512,68 @@ export const HqClientDirectory: React.FC = () => {
           }}
           onDecision={handlePinDecision}
         />
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL 5: REACTIVATE CLIENT SITE CONFIRMATION                   */}
+      {/* ============================================================== */}
+      {isReactivateModalOpen && reactivatingClient && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150 select-none">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-emerald-200 overflow-hidden flex flex-col">
+            <div className="p-4 bg-emerald-50 border-b border-emerald-100 flex items-center gap-3">
+              <div className="p-2 bg-emerald-100 rounded-xl text-emerald-700 shrink-0">
+                <RotateCcw className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-emerald-950 text-sm">Reactivate Client Site</h3>
+                <p className="text-[11px] text-emerald-800">Restore location to active field &amp; sales head lists</p>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs text-slate-600">
+              <p>
+                Restore <strong className="text-slate-900 font-bold">{reactivatingClient.branchName}</strong> under{' '}
+                <strong className="text-slate-900 font-bold">{reactivatingClient.organisationName}</strong> to active service status?
+              </p>
+
+              <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200 text-emerald-900 text-[11px] leading-relaxed">
+                <strong>Operational &amp; Audit Impact:</strong> Reactivating marks this site as <em>Active</em> so salespeople can visit it and Sales Heads can review it again. Recorded permanently in System Audit Log.
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">Reason for Reactivating *</label>
+                <Input
+                  type="text"
+                  value={reactivateReason}
+                  onChange={(e) => setReactivateReason(e.target.value)}
+                  placeholder="e.g. Salesperson verified on-site with live GPS and camera photo proof"
+                  className="text-xs h-9"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsReactivateModalOpen(false)}
+                disabled={isReactivating}
+                className="text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleConfirmReactivate}
+                disabled={isReactivating}
+                className="text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5"
+              >
+                {isReactivating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                Confirm Reactivation
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

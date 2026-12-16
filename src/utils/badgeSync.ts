@@ -6,10 +6,13 @@ export interface AuditActionStatusLike {
   disputeStatus?: string | null;
 }
 
+export interface LocationAuditActionStatusLike {
+  reviewStatus?: string | null;
+  hqDecisionStatus?: string | null;
+}
+
 /**
- * Shared predicate so DesktopSidebar, SalesHeadDashboardPreview, NotificationsMenu,
- * and ClientAuditWorkbench compute identical actionable audit counts
- * (Pending Calls + Open Disputes).
+ * Legacy helper retained for compatibility with historical call-audit tests.
  */
 export function isClientAuditActionRequired(record: AuditActionStatusLike): boolean {
   if (record.callStatus === 'pending_call') return true;
@@ -23,6 +26,15 @@ export function isClientAuditActionRequired(record: AuditActionStatusLike): bool
     return true;
   }
   return false;
+}
+
+/**
+ * Shared predicate for Country Sales Head AI Location Audits badges:
+ * counts locations awaiting Sales Head triage (`pending_review`) or
+ * where a salesperson has submitted proof (`rep_responded`).
+ */
+export function isLocationAuditActionRequired(record: LocationAuditActionStatusLike): boolean {
+  return record.reviewStatus === 'pending_review' || record.reviewStatus === 'rep_responded';
 }
 
 /**

@@ -23,8 +23,9 @@ import { BranchApprovalsQueue } from '@/features/review/BranchApprovalsQueue';
 import { ExceptionReviewWorkbench } from '@/features/review/ExceptionReviewWorkbench';
 import { ClientVisitVerification } from '@/features/review/ClientVisitVerification';
 import { RiskFlagsWorkbench } from '@/features/review/RiskFlagsWorkbench';
-import { ClientAuditWorkbench } from '@/features/review/ClientAuditWorkbench';
+import { LocationAuditWorkbench } from '@/features/review/LocationAuditWorkbench';
 import { TeamAttendanceReview } from '@/features/review/TeamAttendanceReview';
+import { locationAuditService } from '@/services/locationAuditService';
 import { CountryReportingView } from '@/features/review/CountryReportingView';
 import { CountryCsvExportModal } from '@/features/review/CountryCsvExportModal';
 import { DesktopNavSection } from '@/components/layout/DesktopSidebar';
@@ -32,7 +33,7 @@ import { formatUserFriendlyError } from '@/utils/errorMessages';
 import {
   BADGE_COUNTS_CHANGED_EVENT,
   emitBadgeCountsChanged,
-  isClientAuditActionRequired,
+  isLocationAuditActionRequired,
 } from '@/utils/badgeSync';
 import { cn } from '@/lib/utils';
 import {
@@ -43,7 +44,6 @@ import {
   Clock,
   ShieldCheck,
   MapPin,
-  PhoneCall,
   CalendarDays,
   FileSpreadsheet,
   Download,
@@ -171,15 +171,15 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
         managementService.getMarketSalespeople(market),
         attendanceService.getMarketAttendance(market, todayStr),
         attendanceService.getPendingNonVisitRequests(market),
-        managementService.getClientAuditRecords
-          ? managementService.getClientAuditRecords(market)
+        locationAuditService.getLocationAudits
+          ? locationAuditService.getLocationAudits(market)
           : Promise.resolve({ data: [], error: null }),
       ]);
       setLiveVisits(vRes.data || []);
       setLivePins(Array.isArray(pRes) ? pRes : (pRes as any).data || []);
       setLiveExceptions(eRes.data || []);
       setLiveFlags(fRes.data || []);
-      setPendingAuditsCount((auditRes?.data || []).filter(isClientAuditActionRequired).length);
+      setPendingAuditsCount((auditRes?.data || []).filter(isLocationAuditActionRequired).length);
       setPendingAbsencesCount(absRes.data?.length ?? 0);
       if (Array.isArray(repRes)) {
         setTotalRepsCount(repRes.length);
@@ -517,8 +517,8 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
               : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <PhoneCall className="w-3.5 h-3.5" />
-          <span>Client Audit Calls (5%)</span>
+          <MapPin className="w-3.5 h-3.5" />
+          <span>Location Audits</span>
           <span className="bg-teal-100 text-teal-900 px-1.5 py-0.2 rounded-full text-[10px]">
             {pendingAuditsCount}
           </span>
@@ -557,7 +557,7 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
       {currentSection === 'approvals' && <BranchApprovalsQueue />}
       {currentSection === 'exceptions' && <ExceptionReviewWorkbench />}
       {currentSection === 'flags' && <RiskFlagsWorkbench />}
-      {currentSection === 'audits' && <ClientAuditWorkbench />}
+      {currentSection === 'audits' && <LocationAuditWorkbench />}
       {currentSection === 'attendance' && <TeamAttendanceReview />}
       {currentSection === 'exports' && <CountryReportingView marketName={currentUser.marketName} />}
       {/* 'clients' consolidated into Client & GPS Approvals (redundant screen removed) */}

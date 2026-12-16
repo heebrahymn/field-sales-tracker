@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Release Candidate 1.0.4 - Client Location Audits, Hybrid Maps/OpenAI Verification & HQ Site Lifecycle Governance] (2026-12-16)
+
+### Stage A — Database Schema, Serverless Location Verification & Lifecycle APIs
+- **Location Audit Schema & Security RPCs (Migration `00033`):** Added and applied [20261216000033_ai_client_location_audits.sql](supabase/migrations/20261216000033_ai_client_location_audits.sql) introducing `public.client_location_audits`, RLS policies for Salesperson/Country Sales Head/HQ Admin, and 5 `SECURITY DEFINER` RPCs (`mark_location_audit_genuine`, `query_salesperson_location_audit`, `submit_location_audit_proof`, `request_branch_lifecycle_change`, `resolve_branch_lifecycle_request`) that atomically update branch `operating_status` and record `approval_audit` entries.
+- **Hybrid Verification Endpoint (`api/audit/location.ts`, `vite.config.ts`):** Added `/api/audit/location` (`audit_single`, `run_5pct_sample`) combining Google Places API (New) (`places.id,places.displayName,places.formattedAddress,places.location,places.types`), Google Geocoding (forward & reverse), Haversine distance, and optional OpenAI `gpt-4o-mini` reasoning (with premises photos strictly optional and automatic OpenStreetMap Nominatim + geo-distance fallback when keys are absent). Enforces `< 200 m` in-country matches as `genuine_match` and writes plain, non-technical Sales Head summaries.
+- **Location Audit & Reactivation Services (`src/services/locationAuditService.ts`, `api/admin/clients.ts`, `src/services/adminService.ts`):** Added full frontend service bindings for 5% un-audited location sampling, single-site/re-check verification, rep queries/live camera+GPS proof uploads, HQ lifecycle decisions, and standalone `reactivate_branch` (`adminService.reactivateClientBranch`) with mandatory rationale logging.
+
+### Stage B — Sales Head Location Audits Workbench, Pin Check & Salesperson Proof Flow
+- **Location Audit Workbench (`src/features/review/LocationAuditWorkbench.tsx`, `SalesHeadDashboardPreview.tsx`):** Replaced `Client Audit Calls (5%)` with **Location Audits** (`Run Location Audits` 5% weekly sampler, **Re-check Location**, plain-English Location Check Summary + Distance Gap cards, optional photo lightbox, **Confirm Genuine**, **Query Salesperson**, **Request HQ Decommission**, and **Request HQ Reactivation**).
+- **Pre-Approval Location Check (`src/features/review/BranchApprovalsQueue.tsx`):** Added optional **Run Location Check** / **Re-run Location Check** with inline verification summary and Distance Gap on pending pin approvals without requiring premises photographs.
+- **Salesperson Query Banner & Live Proof Modal (`src/features/field/LocationQueryAlerts.tsx`, `LocationAuditProofModal.tsx`, `SalespersonHomePreview.tsx`, `ClientsDirectoryView.tsx`):** Added open query banners and a mobile live GPS + `getUserMedia` camera proof modal, visible to targeted reps even while a queried location is temporarily decommissioned, while keeping all decommissioned sites hidden from salesperson directories, visit pickers, filter-chip counters, and offline snapshots.
+- **Decommissioned Location Duplicate Prevention (`api/client/register.ts`, `visitService.ts`, `RegisterBranchModal.tsx`):** Added `visitService.getMarketDuplicateIndex` and closed an edge case across UI, client fallback, and `/api/client/register` (`HTTP 409`) so HQ-decommissioned (`inactive`) locations remain hidden from lists while strictly blocking re-registration as duplicate/decommissioned.
+
+### Stage C — HQ Admin Oversight, Direct Site Reactivation & Cross-Role Notification Sync
+- **HQ Location Audit & Lifecycle Oversight (`src/features/admin/HqClientAuditOversight.tsx`, `HqAdminDashboardPreview.tsx`, `HqOperationsDashboard.tsx`, `adminService.ts`):** Upgraded HQ oversight to monitor cross-country `client_location_audits`, inspect submitted vs. Google Maps comparison & salesperson live proof photos, and execute **Approve Decommission**, **Approve Reactivation**, and **Reject Request** decisions with mandatory rationale.
+- **Direct Site Reactivation (`src/features/admin/HqClientDirectory.tsx`):** Added **Reactivate Site** and confirmation modal with mandatory audit rationale alongside disabled **Decommissioned** buttons on `inactive` client cards.
+- **Badge & Notification Alignment (`src/components/layout/DesktopSidebar.tsx`, `NotificationsMenu.tsx`, `src/utils/badgeSync.ts`):** Aligned both Country Sales Head (**Location Audits**) and HQ Admin (**Location Audits** / **Location Lifecycle Requests**) sidebar counts and notification bell alerts to `client_location_audits`.
+
+---
+
 ## [Release Candidate 1.0.3 - Client Registration RLS Fix, Vercel API Routing & App-Wide User-Friendly Error Messages] (2026-11-24)
 
 ### Client Registration & Serverless API Routing Fixes

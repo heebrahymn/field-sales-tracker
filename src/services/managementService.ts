@@ -213,7 +213,7 @@ export function sanitizeCsvCell(value: string | number | undefined | null): stri
   return `"${escaped}"`;
 }
 
-async function fetchAllPaginatedRows<T = any>(
+export async function fetchAllPaginatedRows<T = any>(
   buildQuery: () => any,
   pageSize: number = 1000,
   maxPages: number = 50

@@ -125,8 +125,69 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
   const [photoCaptured, setPhotoCaptured] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const isSubmittingRef = useRef<boolean>(false);
+  const [marketDuplicateBranches, setMarketDuplicateBranches] = useState<
+    Array<{
+      id: string;
+      companyName: string;
+      branchName: string;
+      streetAddress: string;
+      operatingStatus: string;
+    }>
+  >([]);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [successRegisteredBranch, setSuccessRegisteredBranch] = useState<ClientBranch | null>(null);
+
+  // Merge active/pending branches with market-wide index (including HQ-decommissioned 'inactive' sites)
+  // before any early return so salespeople cannot re-register a deactivated company location.
+  const duplicateCheckPool = useMemo(() => {
+    const byKey = new Map<
+      string,
+      {
+        companyName: string;
+        branchName: string;
+        rawStreetAddress?: string;
+        address: string;
+        status: string;
+        operatingStatus?: string;
+      }
+    >();
+
+    const norm = (val: string) => val.trim().replace(/\s+/g, ' ').toLowerCase();
+
+    for (const item of marketDuplicateBranches) {
+      if (item.operatingStatus === 'rejected') continue;
+      const key = `${norm(item.companyName)}||${norm(item.branchName)}||${norm(item.streetAddress)}`;
+      byKey.set(key, {
+        companyName: item.companyName,
+        branchName: item.branchName,
+        rawStreetAddress: item.streetAddress,
+        address: item.streetAddress,
+        status:
+          item.operatingStatus === 'pending_approval' || item.operatingStatus === 'location_pending'
+            ? 'pending_approval'
+            : 'approved',
+        operatingStatus: item.operatingStatus,
+      });
+    }
+
+    for (const b of branches) {
+      if (b.status === 'rejected' || b.operatingStatus === 'rejected') continue;
+      const street = b.rawStreetAddress || b.address || '';
+      const key = `${norm(b.companyName)}||${norm(b.branchName)}||${norm(street)}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          companyName: b.companyName,
+          branchName: b.branchName,
+          rawStreetAddress: b.rawStreetAddress,
+          address: b.address,
+          status: b.status,
+          operatingStatus: b.operatingStatus,
+        });
+      }
+    }
+
+    return Array.from(byKey.values());
+  }, [marketDuplicateBranches, branches]);
 
   // Live Camera states
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
@@ -300,8 +361,31 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
         setGpsCoords({ lat: defaultLat, lng: defaultLng, accuracy: 18 });
         setGpsCaptured(true);
         setIsCalibratingGps(false);
+        if (
+          typeof visitService.getMarketDuplicateIndex === 'function' &&
+          (visitService.getMarketDuplicateIndex as any)?.mock
+        ) {
+          visitService
+            .getMarketDuplicateIndex(currentUser.marketCode)
+            .then((rows) => {
+              if (isMountedRef.current && Array.isArray(rows)) {
+                setMarketDuplicateBranches(rows);
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         refreshBranches().catch(() => {});
+        if (typeof visitService.getMarketDuplicateIndex === 'function') {
+          visitService
+            .getMarketDuplicateIndex(currentUser.marketCode)
+            .then((rows) => {
+              if (isMountedRef.current && Array.isArray(rows)) {
+                setMarketDuplicateBranches(rows);
+              }
+            })
+            .catch(() => {});
+        }
         recalibrateGps();
       }
     } else {
@@ -322,12 +406,10 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
   const normalizedBranch = normalizeText(branchName);
   const normalizedAddress = normalizeText(address);
 
-  // Active or pending branches (rejected/inactive records do not block a fresh submission)
-  const nonRejectedBranches = branches.filter(
-    (b) => b.status !== 'rejected' && b.operatingStatus !== 'inactive'
-  );
+  // All non-rejected branches across active, pending, and decommissioned ('inactive') states
+  const nonRejectedBranches = duplicateCheckPool;
 
-  // Match an already-existing/pending company in this market
+  // Match an already-existing/pending/decommissioned company in this market
   const matchedExistingCompanyBranch =
     normalizedCompany.length > 1
       ? nonRejectedBranches.find((b) => normalizeText(b.companyName) === normalizedCompany)
@@ -363,11 +445,17 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
     duplicateBranchMatch || isDuplicateCompanyName || isDuplicatePendingPin
   );
 
+  const matchedCompanyBranches = matchedExistingCompanyName
+    ? nonRejectedBranches.filter((b) => normalizeText(b.companyName) === normalizedCompany)
+    : [];
+
   const existingCompanyHasOnlyPending =
-    Boolean(matchedExistingCompanyName) &&
-    nonRejectedBranches
-      .filter((b) => normalizeText(b.companyName) === normalizedCompany)
-      .every((b) => b.status === 'pending_approval');
+    matchedCompanyBranches.length > 0 &&
+    matchedCompanyBranches.every((b) => b.status === 'pending_approval');
+
+  const existingCompanyHasOnlyDecommissioned =
+    matchedCompanyBranches.length > 0 &&
+    matchedCompanyBranches.every((b) => b.operatingStatus === 'inactive');
 
   const handleExistingCompanyChange = (company: string) => {
     setSelectedExistingCompany(company);
@@ -405,7 +493,9 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
 
       if (duplicateBranchMatch) {
         setSubmissionError(
-          duplicateBranchMatch.status === 'pending_approval'
+          duplicateBranchMatch.operatingStatus === 'inactive'
+            ? `Duplicate / Decommissioned location: "${duplicateBranchMatch.companyName} — ${duplicateBranchMatch.branchName}" already exists in your market and has been decommissioned by HQ Admin. Re-registration is not permitted; ask your Country Sales Head or HQ Admin if this site should be reactivated.`
+            : duplicateBranchMatch.status === 'pending_approval'
             ? `Duplicate client submission: "${duplicateBranchMatch.companyName} — ${duplicateBranchMatch.branchName}" has already been submitted and is currently awaiting Country Sales Head approval. To add a different branch for this client, select "Existing Client Location" and enter the new branch name and address.`
             : `Duplicate client location: "${duplicateBranchMatch.companyName} — ${duplicateBranchMatch.branchName}" is already registered and approved in your market. To add another branch for this client, select "Existing Client Location" and enter a distinct branch name and address.`
         );
@@ -414,7 +504,9 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
 
       if (isDuplicateCompanyName && matchedExistingCompanyName) {
         setSubmissionError(
-          existingCompanyHasOnlyPending
+          existingCompanyHasOnlyDecommissioned
+            ? `Duplicate client: "${matchedExistingCompanyName}" already exists in your market with a decommissioned site. You cannot re-register a decommissioned location; switch to "Existing Client Location" only if adding a separate new branch.`
+            : existingCompanyHasOnlyPending
             ? `Duplicate new client: "${matchedExistingCompanyName}" has already been submitted for approval. Switch to "Existing Client Location" to add another branch for this client.`
             : `Duplicate new client: "${matchedExistingCompanyName}" is already registered in your market. Switch to "Existing Client Location" to add a new branch for this client.`
         );
@@ -742,6 +834,12 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
                   onChange={(e) => handleExistingCompanyChange(e.target.value)}
                   className="w-full h-10 px-3 border border-slate-300 rounded-lg bg-white text-xs font-semibold focus:ring-2 focus:ring-brand-blue focus:outline-none"
                 >
+                  {selectedExistingCompany &&
+                    !existingCompanies.includes(selectedExistingCompany) && (
+                      <option value={selectedExistingCompany}>
+                        {selectedExistingCompany}
+                      </option>
+                    )}
                   {existingCompanies.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -774,16 +872,19 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
                       <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                       <div className="space-y-0.5 leading-relaxed">
                         <p className="font-bold text-amber-950">
-                          {existingCompanyHasOnlyPending
+                          {existingCompanyHasOnlyDecommissioned
+                            ? 'Duplicate Client — Decommissioned Site Already on Record'
+                            : existingCompanyHasOnlyPending
                             ? 'Duplicate Client — Already Submitted for Approval'
                             : 'Duplicate New Client — Already Registered'}
                         </p>
                         <p className="text-amber-900">
                           &quot;{matchedExistingCompanyName}&quot;{' '}
-                          {existingCompanyHasOnlyPending
-                            ? 'has already been submitted and is awaiting Country Sales Head approval.'
-                            : 'is already registered in your market.'}{' '}
-                          To add a new physical branch for this client, switch to <strong>Existing Client Location</strong>.
+                          {existingCompanyHasOnlyDecommissioned
+                            ? 'already exists in your market with a location currently decommissioned by HQ Admin. Re-registration of a decommissioned site is blocked; only switch to Existing Client Location if adding a genuinely separate branch.'
+                            : existingCompanyHasOnlyPending
+                            ? 'has already been submitted and is awaiting Country Sales Head approval. To add a new physical branch for this client, switch to Existing Client Location.'
+                            : 'is already registered in your market. To add a new physical branch for this client, switch to Existing Client Location.'}
                         </p>
                       </div>
                     </div>
@@ -885,19 +986,33 @@ export const RegisterBranchModal: React.FC<RegisterBranchModalProps> = ({
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
                   <div className="space-y-0.5 leading-relaxed">
-                    <p className="font-bold text-rose-950">Duplicate Client Details Already Submitted</p>
+                    <p className="font-bold text-rose-950">
+                      {duplicateBranchMatch.operatingStatus === 'inactive'
+                        ? 'Duplicate / Decommissioned Location Already Exists'
+                        : 'Duplicate Client Details Already Submitted'}
+                    </p>
                     <p className="text-rose-900">
                       &quot;{duplicateBranchMatch.companyName} — {duplicateBranchMatch.branchName}&quot;{' '}
-                      {duplicateBranchMatch.status === 'pending_approval'
+                      {duplicateBranchMatch.operatingStatus === 'inactive'
+                        ? 'already exists in your market and is currently decommissioned by HQ Admin.'
+                        : duplicateBranchMatch.status === 'pending_approval'
                         ? 'has already been submitted and is currently awaiting Country Sales Head approval.'
                         : 'is already registered and approved in your market.'}
                     </p>
                     <p className="text-rose-800/90">
-                      To register a different branch for <strong>{duplicateBranchMatch.companyName}</strong>, use <strong>Existing Client Location</strong> with a distinct branch name and street address.
+                      {duplicateBranchMatch.operatingStatus === 'inactive' ? (
+                        <>
+                          Re-registration of a decommissioned site is not permitted. Ask your Country Sales Head or HQ Admin if <strong>{duplicateBranchMatch.companyName} — {duplicateBranchMatch.branchName}</strong> should be reactivated.
+                        </>
+                      ) : (
+                        <>
+                          To register a different branch for <strong>{duplicateBranchMatch.companyName}</strong>, use <strong>Existing Client Location</strong> with a distinct branch name and street address.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
-                {clientType === 'new' && (
+                {clientType === 'new' && duplicateBranchMatch.operatingStatus !== 'inactive' && (
                   <Button
                     type="button"
                     variant="outline"

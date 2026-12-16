@@ -18,7 +18,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     // 1. Verify caller Authorization token
-    const authHeader = req.headers.authorization;
+    const authHeader = req.headers?.authorization || req.headers?.Authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
     }
@@ -381,6 +381,57 @@ export default async function handler(req: any, res: any) {
       });
 
       return res.status(200).json({ success: true, message: 'Client site marked as inactive' });
+    }
+
+    // ==========================================
+    // ACTION: reactivate_branch
+    // ==========================================
+    if (action === 'reactivate_branch') {
+      const branchId = body.branchId;
+      const reason = body.reason?.trim() || 'Reactivated by HQ Admin';
+
+      if (!branchId) {
+        return res.status(400).json({ error: 'branchId is required' });
+      }
+
+      const patchResp = await fetch(`${supabaseUrl}/rest/v1/branches?id=eq.${branchId}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          operating_status: 'active',
+          updated_at: new Date().toISOString(),
+        }),
+      });
+
+      if (!patchResp.ok) {
+        const err = await patchResp.json();
+        return res.status(patchResp.status).json({ error: err.message || 'Failed to reactivate branch' });
+      }
+
+      // Record Audit Trail
+      await fetch(`${supabaseUrl}/rest/v1/approval_audit`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          entity_type: 'branches',
+          entity_id: branchId,
+          action: 'branch_reactivated',
+          actor_id: callerId,
+          mandatory_reason: reason,
+          previous_state: 'inactive',
+          new_state: 'active',
+        }),
+      });
+
+      return res.status(200).json({ success: true, message: 'Client site reactivated successfully' });
     }
 
     // ==========================================

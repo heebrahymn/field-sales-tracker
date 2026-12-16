@@ -10,6 +10,7 @@ import { StartDayModal } from '@/features/field/StartDayModal';
 import { EndDayModal } from '@/features/field/EndDayModal';
 import { NonVisitDayModal } from '@/features/field/NonVisitDayModal';
 import { RegisterBranchModal } from '@/features/field/RegisterBranchModal';
+import { LocationQueryAlerts } from '@/features/field/LocationQueryAlerts';
 import {
   MapPin,
   Building2,
@@ -165,6 +166,9 @@ export const SalespersonHomePreview: React.FC<SalespersonHomePreviewProps> = ({ 
           </span>
         </div>
       </div>
+
+      {/* Open Client Location Audit Queries */}
+      <LocationQueryAlerts onProofSubmittedNotice={(msg) => setSessionNotice(msg)} />
 
       {/* Assigned Company Device Quick Strip (Profile -> My Device) */}
       <div

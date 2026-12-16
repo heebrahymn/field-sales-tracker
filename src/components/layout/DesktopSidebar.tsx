@@ -3,15 +3,18 @@ import { useAuth } from '@/context/AuthContext';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { supabase } from '@/lib/supabase';
 import { managementService } from '@/services/managementService';
+import { locationAuditService } from '@/services/locationAuditService';
 import { attendanceService } from '@/services/attendanceService';
-import { BADGE_COUNTS_CHANGED_EVENT, isClientAuditActionRequired } from '@/utils/badgeSync';
+import {
+  BADGE_COUNTS_CHANGED_EVENT,
+  isLocationAuditActionRequired,
+} from '@/utils/badgeSync';
 import {
   LayoutDashboard,
   CheckCircle2,
   CheckSquare,
   ShieldAlert,
   AlertTriangle,
-  PhoneCall,
   CalendarDays,
   FileSpreadsheet,
   Smartphone,
@@ -22,6 +25,7 @@ import {
   X,
   Users,
   Building2,
+  MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -74,7 +78,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             supabase.from('exceptions').select('id', { count: 'exact', head: true }).eq('status', 'pending_review'),
             supabase.from('device_replacement_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending_review'),
             supabase.from('branches').select('id', { count: 'exact', head: true }).eq('operating_status', 'pending_approval'),
-            supabase.from('client_audit_records').select('id', { count: 'exact', head: true }).eq('dispute_status', 'under_investigation'),
+            supabase.from('client_location_audits').select('id', { count: 'exact', head: true }).eq('hq_decision_status', 'pending'),
           ]);
           if (active) {
             setLiveBadges({
@@ -92,11 +96,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             managementService.getCountryExceptions?.(market, 'pending_review') ?? Promise.resolve({ data: [], error: null }),
             managementService.getCountryVerificationFlags?.(market, 'open') ?? Promise.resolve({ data: [], error: null }),
             attendanceService.getPendingNonVisitRequests?.(market) ?? Promise.resolve({ data: [], error: null }),
-            managementService.getClientAuditRecords?.(market) ?? Promise.resolve({ data: [], error: null }),
+            locationAuditService.getLocationAudits?.(market) ?? Promise.resolve({ data: [], error: null }),
           ]);
           if (active) {
             const pinsCount = Array.isArray(pPins) ? pPins.length : ((pPins as any)?.data?.length ?? 0);
-            const auditsCount = (auditsRes?.data || []).filter(isClientAuditActionRequired).length;
+            const auditsCount = (auditsRes?.data || []).filter(isLocationAuditActionRequired).length;
             setLiveBadges({
               visits: vRes?.data?.length ?? 0,
               approvals: pinsCount,
@@ -157,7 +161,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           group: 'Governance & Oversight',
           items: [
             { id: 'exceptions' as DesktopNavSection, label: 'Exception Oversight', icon: ShieldAlert },
-            { id: 'audits' as DesktopNavSection, label: 'Client Audit Oversight', icon: PhoneCall },
+            { id: 'audits' as DesktopNavSection, label: 'Location Audits', icon: MapPin },
             { id: 'audit_log' as DesktopNavSection, label: 'System Audit Log', icon: FileClock },
           ],
         },
@@ -171,7 +175,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             { id: 'approvals' as DesktopNavSection, label: 'Client & GPS Approvals', icon: CheckSquare },
             { id: 'exceptions' as DesktopNavSection, label: 'Exception Workbench', icon: ShieldAlert },
             { id: 'flags' as DesktopNavSection, label: 'Risk Flags Queue', icon: AlertTriangle },
-            { id: 'audits' as DesktopNavSection, label: 'Client Audit Calls (5%)', icon: PhoneCall },
+            { id: 'audits' as DesktopNavSection, label: 'Location Audits', icon: MapPin },
           ],
         },
         {

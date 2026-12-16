@@ -19,7 +19,7 @@ import {
   Building2,
   FileSpreadsheet,
   ShieldAlert,
-  PhoneCall,
+  MapPin,
   FileClock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -37,7 +37,7 @@ const HQ_MODULE_TABS: { id: DesktopNavSection; label: string; icon: React.Elemen
   { id: 'clients', label: 'Clients & Sites', icon: Building2 },
   { id: 'import', label: 'Client Import', icon: UploadCloud },
   { id: 'exceptions', label: 'Exceptions', icon: ShieldAlert },
-  { id: 'audits', label: 'Client Audits', icon: PhoneCall },
+  { id: 'audits', label: 'Location Audits', icon: MapPin },
   { id: 'exports', label: 'CSV Exports', icon: FileSpreadsheet },
   { id: 'audit_log', label: 'System Audit Log', icon: FileClock },
 ];

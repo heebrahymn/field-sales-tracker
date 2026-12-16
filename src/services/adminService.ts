@@ -358,11 +358,11 @@ export const adminService = {
         .select('id, market_code, status')
         .in('status', ['open_review', 'open', 'explanation_requested'] as any);
 
-      // Query pending client audits
+      // Query pending client location audits / HQ lifecycle requests
       const { data: audits } = await supabase
-        .from('client_audit_records')
-        .select('id, market_code, audit_outcome, call_status')
-        .or('audit_outcome.eq.pending,call_status.eq.pending_call');
+        .from('client_location_audits')
+        .select('id, market_code, review_status, hq_decision_status')
+        .or('hq_decision_status.eq.pending,review_status.eq.pending_review,review_status.eq.rep_responded');
 
       // Query pending branch pins (both pending_approval and pending_review)
       const { data: pins } = await supabase
@@ -2986,6 +2986,49 @@ export const adminService = {
       const { error } = await supabase
         .from('branches')
         .update({ operating_status: 'inactive', updated_at: new Date().toISOString() })
+        .eq('id', branchId);
+      if (error) {
+        return { success: false, error: new Error(error.message) };
+      }
+      return { success: true, error: null };
+    } catch (err: any) {
+      return { success: false, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  },
+
+  /**
+   * Reactivates an inactive/decommissioned client branch with mandatory audit rationale.
+   */
+  async reactivateClientBranch(
+    branchId: string,
+    reason: string
+  ): Promise<{ success: boolean; error: Error | null }> {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (accessToken) {
+        const resp = await fetch('/api/admin/clients', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            action: 'reactivate_branch',
+            branchId,
+            reason,
+          }),
+        });
+        const json = await resp.json();
+        if (!resp.ok) {
+          return { success: false, error: new Error(json.error || 'Failed to reactivate client branch') };
+        }
+        return { success: true, error: null };
+      }
+
+      const { error } = await supabase
+        .from('branches')
+        .update({ operating_status: 'active', updated_at: new Date().toISOString() })
         .eq('id', branchId);
       if (error) {
         return { success: false, error: new Error(error.message) };

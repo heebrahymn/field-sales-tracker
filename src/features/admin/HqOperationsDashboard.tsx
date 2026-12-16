@@ -538,9 +538,9 @@ export const HqOperationsDashboard: React.FC<HqOperationsDashboardProps> = ({
           </div>
         </div>
 
-        {/* 6. Urgent Flags & Audit Calls */}
+        {/* 6. Urgent Flags & Location Audits */}
         <div
-          onClick={() => onNavigateSection && onNavigateSection('exceptions')}
+          onClick={() => onNavigateSection && onNavigateSection('audits')}
           className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-slate-300 transition-all p-3.5 flex flex-col justify-between min-h-[142px] cursor-pointer"
         >
           <div className="flex items-start justify-between gap-1.5">
@@ -557,7 +557,7 @@ export const HqOperationsDashboard: React.FC<HqOperationsDashboardProps> = ({
                 {activeMetrics.openFlags}
               </span>
               <span className="text-xs font-semibold text-slate-500">
-                flags • {activeMetrics.auditPending} calls
+                flags • {activeMetrics.auditPending} location audits
               </span>
             </div>
             <div className="mt-1">
@@ -568,7 +568,7 @@ export const HqOperationsDashboard: React.FC<HqOperationsDashboardProps> = ({
           </div>
           <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-slate-600 font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
-            <span>Tripwires &amp; 5% calls</span>
+            <span>Tripwires &amp; 5% site audits</span>
           </div>
         </div>
       </div>

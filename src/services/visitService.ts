@@ -352,6 +352,65 @@ export const visitService = {
   },
 
   /**
+   * Loads lightweight company/branch/address identifiers for duplicate registration checks,
+   * intentionally including HQ-decommissioned ('inactive') locations so salespeople cannot
+   * re-register deactivated sites while still keeping them hidden from operational lists.
+   */
+  async getMarketDuplicateIndex(marketCode: string): Promise<
+    Array<{
+      id: string;
+      companyName: string;
+      branchName: string;
+      streetAddress: string;
+      operatingStatus: string;
+    }>
+  > {
+    try {
+      const branchesTable = supabase.from('branches') as any;
+      if (typeof branchesTable?.select !== 'function') return [];
+
+      let query = branchesTable
+        .select('id, branch_name, street_address, operating_status, organisations (id, name)')
+        .eq('market_code', marketCode);
+
+      if (typeof query?.neq === 'function') {
+        query = query.neq('operating_status', 'rejected');
+      }
+
+      const PAGE_SIZE = 1000;
+      const supportsRange = typeof query?.range === 'function';
+      const rows: any[] = [];
+      let from = 0;
+
+      while (true) {
+        const paged = supportsRange ? query.range(from, from + PAGE_SIZE - 1) : query;
+        const { data, error } = await paged;
+        if (error || !Array.isArray(data)) break;
+        rows.push(...data);
+        if (!supportsRange || data.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
+      }
+
+      return rows
+        .filter((r) => r?.operating_status !== 'rejected')
+        .map((r) => {
+          const orgName = Array.isArray(r.organisations)
+            ? r.organisations[0]?.name
+            : r.organisations?.name;
+          return {
+            id: r.id,
+            companyName: orgName || 'Registered Client',
+            branchName: r.branch_name || '',
+            streetAddress: r.street_address || '',
+            operatingStatus: r.operating_status || 'active',
+          };
+        });
+    } catch {
+      return [];
+    }
+  },
+
+  /**
    * Registers a new branch under an organisation in Supabase, inserts contact person,
    * and proposes an initial GPS location pin for Country Sales Head approval.
    */
@@ -447,11 +506,11 @@ export const visitService = {
             .eq('organisation_id', orgId)
             .eq('market_code', params.marketCode);
 
-          const activeOrPending = (existingBranches || []).filter(
-            (b: any) => b?.operating_status !== 'rejected' && b?.operating_status !== 'inactive'
+          const nonRejected = (existingBranches || []).filter(
+            (b: any) => b?.operating_status !== 'rejected'
           );
 
-          const duplicateBranch = activeOrPending.find(
+          const duplicateBranch = nonRejected.find(
             (b: any) =>
               (b?.branch_name && normalizeValue(b.branch_name) === normalizeValue(params.branchName)) ||
               (b?.street_address &&
@@ -459,21 +518,27 @@ export const visitService = {
           );
 
           if (duplicateBranch) {
+            const isDecommissioned = duplicateBranch.operating_status === 'inactive';
             const isPending =
               duplicateBranch.operating_status === 'pending_approval' ||
               duplicateBranch.operating_status === 'location_pending';
             return {
               data: null,
               error: new Error(
-                isPending
+                isDecommissioned
+                  ? `Duplicate / Decommissioned location: "${resolvedOrgName} — ${duplicateBranch.branch_name}" already exists in your market and has been decommissioned by HQ Admin. Re-registration is not permitted; ask your Country Sales Head or HQ Admin if this site should be reactivated.`
+                  : isPending
                   ? `Duplicate client submission: "${resolvedOrgName} — ${duplicateBranch.branch_name}" has already been submitted and is currently awaiting Country Sales Head approval. To add a different branch for this client, select "Existing Client Location" and enter the new branch name and address.`
                   : `Duplicate client location: "${resolvedOrgName} — ${duplicateBranch.branch_name}" is already registered and approved in your market. To add another branch for this client, select "Existing Client Location" and enter a distinct branch name and address.`
               ),
             };
           }
 
-          if (params.registrationMode === 'new' && activeOrPending.length > 0) {
-            const hasPendingOnly = activeOrPending.every(
+          if (params.registrationMode === 'new' && nonRejected.length > 0) {
+            const hasOnlyDecommissioned = nonRejected.every(
+              (b: any) => b?.operating_status === 'inactive'
+            );
+            const hasPendingOnly = nonRejected.every(
               (b: any) =>
                 b?.operating_status === 'pending_approval' ||
                 b?.operating_status === 'location_pending'
@@ -481,7 +546,9 @@ export const visitService = {
             return {
               data: null,
               error: new Error(
-                hasPendingOnly
+                hasOnlyDecommissioned
+                  ? `Duplicate client: "${resolvedOrgName}" already exists in your market with a decommissioned location. You cannot re-register a decommissioned site; switch to "Existing Client Location" only if adding a separate new branch.`
+                  : hasPendingOnly
                   ? `Duplicate new client: "${resolvedOrgName}" has already been submitted for approval. To add another branch for this client, switch to "Existing Client Location" and select "${resolvedOrgName}".`
                   : `Duplicate new client: "${resolvedOrgName}" is already registered in your market. To add a new branch for this client, switch to "Existing Client Location" and select "${resolvedOrgName}".`
               ),

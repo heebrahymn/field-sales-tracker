@@ -3,6 +3,7 @@ import { useFieldSession, ClientBranch } from '@/context/FieldSessionContext';
 import { useMarketConfig } from '@/context/MarketConfigContext';
 import { useAuthSafe } from '@/context/AuthContext';
 import { RegisterBranchModal } from '@/features/field/RegisterBranchModal';
+import { LocationQueryAlerts } from '@/features/field/LocationQueryAlerts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -121,6 +122,9 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
         </div>
       </div>
 
+      {/* Open Client Location Audit Queries (visible even if site is temporarily decommissioned) */}
+      <LocationQueryAlerts />
+
       {/* Pending Registration Banner */}
       {activeBranches.some((b) => b.status === 'pending_approval') && (
         <button
@@ -166,7 +170,7 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
             }`}
           >
-            All ({branches.length})
+            All ({activeBranches.length})
           </button>
           <button
             onClick={() => setFilterMode('nearby')}
@@ -196,7 +200,7 @@ export const ClientsDirectoryView: React.FC<ClientsDirectoryViewProps> = ({ onSt
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
             }`}
           >
-            Pending Pin ({branches.filter((b) => b.status === 'pending_approval').length})
+            Pending Pin ({activeBranches.filter((b) => b.status === 'pending_approval').length})
           </button>
         </div>
       </div>

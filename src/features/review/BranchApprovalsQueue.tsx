@@ -7,6 +7,15 @@ import { useMarketConfig } from '@/context/MarketConfigContext';
 import { useFieldSession } from '@/context/FieldSessionContext';
 import { useAuth } from '@/context/AuthContext';
 import { managementService, RealBranchPinProposal } from '@/services/managementService';
+import {
+  locationAuditService,
+  ClientLocationAuditRecord,
+} from '@/services/locationAuditService';
+import {
+  getAiVerdictBadgeMeta,
+  formatAuditDistance,
+  formatPlainAuditSummary,
+} from '@/features/review/LocationAuditWorkbench';
 import { formatMarketTime, getMarketTimezone } from '@/services/attendanceService';
 import { emitBadgeCountsChanged } from '@/utils/badgeSync';
 import { formatUserFriendlyError } from '@/utils/errorMessages';
@@ -24,10 +33,12 @@ import {
   Loader2,
   Eye,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 
 export interface BranchPinRecord extends ApprovalItem {
+  branchId?: string;
   companyName: string;
   category: string;
   address: string;
@@ -71,6 +82,8 @@ export const BranchApprovalsQueue: React.FC = () => {
   // Real Supabase branch location pins
   const [realPins, setRealPins] = useState<RealBranchPinProposal[]>([]);
   const [isLoadingReal, setIsLoadingReal] = useState<boolean>(false);
+  const [aiChecksByPinId, setAiChecksByPinId] = useState<Record<string, ClientLocationAuditRecord>>({});
+  const [checkingPinId, setCheckingPinId] = useState<string | null>(null);
 
   const loadRealPins = useCallback(async () => {
     if (isTestEnv) return;
@@ -104,6 +117,19 @@ export const BranchApprovalsQueue: React.FC = () => {
         );
         setRealPins(pinsWithPhotos);
       }
+
+      if (locationAuditService.getLocationAudits) {
+        const { data: existingAudits } = await locationAuditService.getLocationAudits(market);
+        if (existingAudits && existingAudits.length > 0) {
+          const checkMap: Record<string, ClientLocationAuditRecord> = {};
+          for (const aud of existingAudits) {
+            if (aud.pinId && !checkMap[aud.pinId]) {
+              checkMap[aud.pinId] = aud;
+            }
+          }
+          setAiChecksByPinId(checkMap);
+        }
+      }
     } catch (err: any) {
       console.warn('[BranchApprovalsQueue] Error querying branch pins:', err);
     } finally {
@@ -119,6 +145,7 @@ export const BranchApprovalsQueue: React.FC = () => {
   const branchesList: BranchPinRecord[] = useMemo(() => {
     const realMapped: BranchPinRecord[] = realPins.map((p) => ({
       id: p.id,
+      branchId: p.branchId,
       type: 'pin_approval' as const,
       title: p.branchName,
       subtitle: `${p.address} • Version #${p.versionNumber}`,
@@ -174,6 +201,7 @@ export const BranchApprovalsQueue: React.FC = () => {
           )
           .map((b) => ({
             id: b.id,
+            branchId: b.id,
             type: 'pin_approval' as const,
             title: b.branchName,
             subtitle: `${b.address} • Location #${b.branchCode}`,
@@ -201,6 +229,31 @@ export const BranchApprovalsQueue: React.FC = () => {
 
     return [...realMapped, ...testMapped];
   }, [realPins, branches]);
+
+  const handleRunAiLocationCheck = async (item: BranchPinRecord) => {
+    setCheckingPinId(item.id);
+    try {
+      const existing = aiChecksByPinId[item.id];
+      const { data, error } = await locationAuditService.runSingleAiLocationAudit({
+        branchId: item.branchId || item.id,
+        pinId: item.isRealRecord ? item.id : undefined,
+        selectionMethod: 'pin_approval_check',
+        forceRefresh: Boolean(existing),
+      });
+      if (error || !data) {
+        throw error || new Error('Could not complete location check right now.');
+      }
+      setAiChecksByPinId((prev) => ({ ...prev, [item.id]: data }));
+      setToastMessage(
+        `Location check completed for "${item.companyName} — ${item.title}".`
+      );
+      emitBadgeCountsChanged();
+    } catch (err: any) {
+      setToastMessage(formatUserFriendlyError(err, 'review'));
+    } finally {
+      setCheckingPinId(null);
+    }
+  };
 
   const handleOpenDecision = (item: ApprovalItem) => {
     setSelectedItem(item);
@@ -625,9 +678,76 @@ export const BranchApprovalsQueue: React.FC = () => {
                 </div>
               )}
 
+              {/* Optional AI Location Audit Assessment */}
+              {aiChecksByPinId[item.id] && (() => {
+                const aiRes = aiChecksByPinId[item.id];
+                const vMeta = getAiVerdictBadgeMeta(aiRes.aiVerdict);
+                const VIcon = vMeta.Icon;
+                return (
+                  <div className="p-3 bg-blue-50/50 border border-blue-200 rounded-xl text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-brand-blue" />
+                        Location Check Summary
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                          Distance Gap: {formatAuditDistance(aiRes.distanceDiffM)}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${vMeta.badgeClass}`}
+                        >
+                          <VIcon className={`w-3 h-3 ${vMeta.iconClass}`} />
+                          {vMeta.label}
+                          {aiRes.aiConfidenceScore != null && ` (${aiRes.aiConfidenceScore}%)`}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-800 leading-relaxed">
+                      {formatPlainAuditSummary(aiRes.aiSummary)}
+                    </p>
+                    {(aiRes.resolvedAddress || aiRes.reverseGeocodedAddress) && (
+                      <div className="text-[10px] text-slate-600 pt-1 border-t border-blue-100 space-y-0.5">
+                        {aiRes.resolvedAddress && (
+                          <div>
+                            <strong>Map Match:</strong>{' '}
+                            {aiRes.resolvedPlaceName ? `${aiRes.resolvedPlaceName} — ` : ''}
+                            {aiRes.resolvedAddress}
+                          </div>
+                        )}
+                        {aiRes.reverseGeocodedAddress && (
+                          <div>
+                            <strong>At Submitted Pin:</strong> {aiRes.reverseGeocodedAddress}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Actions */}
               {item.status === 'pending_approval' && (
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5 flex-wrap">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleRunAiLocationCheck(item)}
+                    disabled={checkingPinId === item.id}
+                    className="text-xs h-9 px-3 font-bold border-blue-200 text-brand-blue hover:bg-blue-50 bg-white gap-1.5 cursor-pointer"
+                  >
+                    {checkingPinId === item.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    {checkingPinId === item.id
+                      ? 'Checking Location...'
+                      : aiChecksByPinId[item.id]
+                      ? 'Re-run Location Check'
+                      : 'Run Location Check'}
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"

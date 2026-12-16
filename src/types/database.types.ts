@@ -645,6 +645,186 @@ export type Database = {
           },
         ]
       }
+      client_location_audits: {
+        Row: {
+          ai_confidence_score: number | null
+          ai_signals: Json
+          ai_summary: string
+          ai_verdict: string
+          assigned_rep_id: string | null
+          audited_by: string | null
+          branch_id: string
+          branch_name: string
+          created_at: string
+          distance_diff_m: number | null
+          hq_decided_at: string | null
+          hq_decided_by: string | null
+          hq_decision_reason: string | null
+          hq_decision_status: string
+          id: string
+          lifecycle_request_reason: string | null
+          lifecycle_request_type: string
+          lifecycle_requested_at: string | null
+          lifecycle_requested_by: string | null
+          market_code: string
+          organisation_name: string
+          pin_id: string | null
+          premises_photo_url: string | null
+          provider_meta: Json
+          queried_at: string | null
+          queried_by: string | null
+          rep_proof_accuracy_m: number | null
+          rep_proof_lat: number | null
+          rep_proof_lng: number | null
+          rep_proof_photo_url: string | null
+          rep_responded_at: string | null
+          rep_response_text: string | null
+          resolved_address: string | null
+          resolved_lat: number | null
+          resolved_lng: number | null
+          resolved_place_name: string | null
+          reverse_geocoded_address: string | null
+          review_status: string
+          sales_head_query: string | null
+          selection_method: string
+          submitted_address: string
+          submitted_city: string | null
+          submitted_lat: number
+          submitted_lng: number
+          updated_at: string
+        }
+        Insert: {
+          ai_confidence_score?: number | null
+          ai_signals?: Json
+          ai_summary: string
+          ai_verdict: string
+          assigned_rep_id?: string | null
+          audited_by?: string | null
+          branch_id: string
+          branch_name: string
+          created_at?: string
+          distance_diff_m?: number | null
+          hq_decided_at?: string | null
+          hq_decided_by?: string | null
+          hq_decision_reason?: string | null
+          hq_decision_status?: string
+          id?: string
+          lifecycle_request_reason?: string | null
+          lifecycle_request_type?: string
+          lifecycle_requested_at?: string | null
+          lifecycle_requested_by?: string | null
+          market_code: string
+          organisation_name: string
+          pin_id?: string | null
+          premises_photo_url?: string | null
+          provider_meta?: Json
+          queried_at?: string | null
+          queried_by?: string | null
+          rep_proof_accuracy_m?: number | null
+          rep_proof_lat?: number | null
+          rep_proof_lng?: number | null
+          rep_proof_photo_url?: string | null
+          rep_responded_at?: string | null
+          rep_response_text?: string | null
+          resolved_address?: string | null
+          resolved_lat?: number | null
+          resolved_lng?: number | null
+          resolved_place_name?: string | null
+          reverse_geocoded_address?: string | null
+          review_status?: string
+          sales_head_query?: string | null
+          selection_method: string
+          submitted_address: string
+          submitted_city?: string | null
+          submitted_lat: number
+          submitted_lng: number
+          updated_at?: string
+        }
+        Update: {
+          ai_confidence_score?: number | null
+          ai_signals?: Json
+          ai_summary?: string
+          ai_verdict?: string
+          assigned_rep_id?: string | null
+          audited_by?: string | null
+          branch_id?: string
+          branch_name?: string
+          created_at?: string
+          distance_diff_m?: number | null
+          hq_decided_at?: string | null
+          hq_decided_by?: string | null
+          hq_decision_reason?: string | null
+          hq_decision_status?: string
+          id?: string
+          lifecycle_request_reason?: string | null
+          lifecycle_request_type?: string
+          lifecycle_requested_at?: string | null
+          lifecycle_requested_by?: string | null
+          market_code?: string
+          organisation_name?: string
+          pin_id?: string | null
+          premises_photo_url?: string | null
+          provider_meta?: Json
+          queried_at?: string | null
+          queried_by?: string | null
+          rep_proof_accuracy_m?: number | null
+          rep_proof_lat?: number | null
+          rep_proof_lng?: number | null
+          rep_proof_photo_url?: string | null
+          rep_responded_at?: string | null
+          rep_response_text?: string | null
+          resolved_address?: string | null
+          resolved_lat?: number | null
+          resolved_lng?: number | null
+          resolved_place_name?: string | null
+          reverse_geocoded_address?: string | null
+          review_status?: string
+          sales_head_query?: string | null
+          selection_method?: string
+          submitted_address?: string
+          submitted_city?: string | null
+          submitted_lat?: number
+          submitted_lng?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_location_audits_assigned_rep_id_fkey"
+            columns: ["assigned_rep_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_location_audits_audited_by_fkey"
+            columns: ["audited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_location_audits_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_location_audits_market_code_fkey"
+            columns: ["market_code"]
+            isOneToOne: false
+            referencedRelation: "markets"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "client_location_audits_pin_id_fkey"
+            columns: ["pin_id"]
+            isOneToOne: false
+            referencedRelation: "branch_location_pins"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_contacts: {
         Row: {
           branch_id: string
@@ -2072,6 +2252,10 @@ export type Database = {
         | { Args: { p_events: Json }; Returns: Json }
       is_hq: { Args: never; Returns: boolean }
       longtransactionsenabled: { Args: never; Returns: boolean }
+      mark_location_audit_genuine: {
+        Args: { p_audit_id: string; p_reason?: string }
+        Returns: undefined
+      }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
@@ -2122,6 +2306,14 @@ export type Database = {
         }
         Returns: string
       }
+      query_salesperson_location_audit: {
+        Args: {
+          p_audit_id: string
+          p_query_message: string
+          p_target_rep_id?: string | null
+        }
+        Returns: undefined
+      }
       record_approved_leave: {
         Args: {
           p_category: string
@@ -2155,6 +2347,10 @@ export type Database = {
         Args: { p_pin_id: string; p_reason: string }
         Returns: undefined
       }
+      request_branch_lifecycle_change: {
+        Args: { p_audit_id: string; p_reason: string; p_request_type: string }
+        Returns: undefined
+      }
       request_device_replacement: {
         Args: {
           p_current_device_id: string
@@ -2168,6 +2364,10 @@ export type Database = {
       request_non_visit_workday: {
         Args: { p_category: string; p_date: string; p_justification: string }
         Returns: string
+      }
+      resolve_branch_lifecycle_request: {
+        Args: { p_audit_id: string; p_decision: string; p_reason: string }
+        Returns: undefined
       }
       resolve_client_audit_dispute: {
         Args: {
@@ -2786,6 +2986,17 @@ export type Database = {
         Returns: unknown
       }
       storage_owner_market: { Args: { p_path: string }; Returns: string }
+      submit_location_audit_proof: {
+        Args: {
+          p_audit_id: string
+          p_proof_accuracy_m?: number | null
+          p_proof_lat: number
+          p_proof_lng: number
+          p_proof_photo_url: string
+          p_response_text: string
+        }
+        Returns: undefined
+      }
       unlockrows: { Args: { "": string }; Returns: number }
       updategeometrysrid: {
         Args: {
