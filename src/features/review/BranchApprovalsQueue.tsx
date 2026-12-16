@@ -7,6 +7,7 @@ import { useMarketConfig } from '@/context/MarketConfigContext';
 import { useFieldSession } from '@/context/FieldSessionContext';
 import { useAuth } from '@/context/AuthContext';
 import { managementService, RealBranchPinProposal } from '@/services/managementService';
+import { formatMarketTime, getMarketTimezone } from '@/services/attendanceService';
 import { emitBadgeCountsChanged } from '@/utils/badgeSync';
 import { formatUserFriendlyError } from '@/utils/errorMessages';
 import {
@@ -127,10 +128,14 @@ export const BranchApprovalsQueue: React.FC = () => {
       landmark: 'Registered Physical Site',
       repName: p.proposedByName || 'Carbon Field Salesperson',
       claimedTime: p.proposedAt
-        ? new Date(p.proposedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+        ? new Date(p.proposedAt).toLocaleDateString('en-GB', {
+            timeZone: getMarketTimezone(p.marketCode || currentUser?.marketCode),
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }) +
           ' ' +
-          new Date(p.proposedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
-          ' WAT'
+          formatMarketTime(p.proposedAt, p.marketCode || currentUser?.marketCode)
         : 'Pending',
       rawDate: p.proposedAt ? p.proposedAt.slice(0, 10) : '',
       accuracy: `±${Math.round(p.reportedAccuracyM)}m (Threshold: ≤${maxPinThreshold}m)`,

@@ -515,7 +515,7 @@ export const HqClientAuditOversight: React.FC<HqClientAuditOversightProps> = ({ 
               {selectedAudit.auditorNotes && (
                 <div className="space-y-1">
                   <label className="block font-bold text-slate-700">Auditor Notes</label>
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed text-[11px]">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed text-[11px] whitespace-pre-line">
                     "{selectedAudit.auditorNotes}"
                   </div>
                   <p className="text-[10px] text-slate-400 font-mono">

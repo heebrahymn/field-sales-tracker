@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useAudit } from '@/context/AuditContext';
 import { useAuth } from '@/context/AuthContext';
 import { managementService, RealAuditCallRecord } from '@/services/managementService';
+import { formatMarketTime, getMarketWorkDate } from '@/services/attendanceService';
 import { emitBadgeCountsChanged } from '@/utils/badgeSync';
 import { formatUserFriendlyError } from '@/utils/errorMessages';
 import {
@@ -48,6 +49,8 @@ export interface AuditQueueItem {
     | 'resolved_violation';
   callAttempts: number;
   callNotes?: string;
+  productsConfirmed?: boolean;
+  productsConfirmedLabel?: string;
   disputeFindings?: string;
   secondaryContact?: string;
   auditedBy?: string;
@@ -55,6 +58,74 @@ export interface AuditQueueItem {
   resolvedBy?: string;
   resolvedAt?: string;
   isRealRecord?: boolean;
+}
+
+const PRODUCT_DISCUSSION_TAG_RE = /(?:\r?\n)?\[Products Discussed:\s*([^\]]+)\]\s*$/i;
+const SECONDARY_WITNESS_TAG_RE = /(?:\r?\n)?\[Secondary Witness \/ Contact:\s*([^\]]+)\]\s*$/i;
+
+export function formatAuditCallNotes(
+  notes: string,
+  clientMetInPerson: 'yes' | 'no' | 'unreachable',
+  productsConfirmed: boolean
+): string {
+  const trimmed = notes.trim();
+  if (clientMetInPerson === 'unreachable') {
+    return trimmed;
+  }
+  const productLabel = productsConfirmed ? 'Confirmed' : 'Not confirmed / Different topic';
+  if (PRODUCT_DISCUSSION_TAG_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed}\n[Products Discussed: ${productLabel}]`;
+}
+
+export function parseAuditCallNotes(rawNotes?: string | null): {
+  cleanNotes?: string;
+  productsConfirmed?: boolean;
+  productsConfirmedLabel?: string;
+} {
+  if (!rawNotes) return {};
+  const match = rawNotes.match(PRODUCT_DISCUSSION_TAG_RE);
+  if (!match) {
+    return { cleanNotes: rawNotes.trim() || undefined };
+  }
+  const label = match[1].trim();
+  const cleanNotes = rawNotes.replace(PRODUCT_DISCUSSION_TAG_RE, '').trim();
+  const confirmed = /^confirmed$/i.test(label) || /^yes\b/i.test(label);
+  return {
+    cleanNotes: cleanNotes || undefined,
+    productsConfirmed: confirmed,
+    productsConfirmedLabel: label,
+  };
+}
+
+export function formatDisputeResolutionNotes(findings: string, secondaryContact?: string): string {
+  const trimmedFindings = findings.trim();
+  const trimmedSecondary = (secondaryContact || '').trim();
+  if (!trimmedSecondary) {
+    return trimmedFindings;
+  }
+  if (SECONDARY_WITNESS_TAG_RE.test(trimmedFindings)) {
+    return trimmedFindings;
+  }
+  return `${trimmedFindings}\n[Secondary Witness / Contact: ${trimmedSecondary}]`;
+}
+
+export function parseDisputeResolutionNotes(rawNotes?: string | null): {
+  findings?: string;
+  secondaryContact?: string;
+} {
+  if (!rawNotes) return {};
+  const match = rawNotes.match(SECONDARY_WITNESS_TAG_RE);
+  if (!match) {
+    return { findings: rawNotes.trim() || undefined };
+  }
+  const secondaryContact = match[1].trim();
+  const findings = rawNotes.replace(SECONDARY_WITNESS_TAG_RE, '').trim();
+  return {
+    findings: findings || undefined,
+    secondaryContact: secondaryContact || undefined,
+  };
 }
 
 export const ClientAuditWorkbench: React.FC = () => {
@@ -143,6 +214,12 @@ export const ClientAuditWorkbench: React.FC = () => {
         status = 'unavailable';
       }
 
+      const recordMarket = a.marketCode || currentUser?.marketCode || 'NG';
+      const lastAttempt = a.attempts.length > 0 ? a.attempts[a.attempts.length - 1] : undefined;
+      const parsedCallNotes = parseAuditCallNotes(lastAttempt?.callNotes);
+      const isDisputeResolved = status === 'resolved_cleared' || status === 'resolved_violation';
+      const parsedDispute = isDisputeResolved ? parseDisputeResolutionNotes(a.disputeNotes) : {};
+
       return {
         id: a.id,
         visitId: a.visitId,
@@ -153,15 +230,20 @@ export const ClientAuditWorkbench: React.FC = () => {
         contactRole: 'Site Contact',
         contactPhone: a.contactPhone,
         repName: a.visit?.repName || 'Carbon Salesperson',
-        claimedDate: a.visit?.checkInAt ? a.visit.checkInAt.slice(0, 10) : 'Visit Date',
-        claimedTime: a.visit?.checkInAt ? new Date(a.visit.checkInAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WAT' : '—',
+        claimedDate: a.visit?.checkInAt
+          ? getMarketWorkDate(recordMarket, new Date(a.visit.checkInAt))
+          : 'Visit Date',
+        claimedTime: a.visit?.checkInAt ? formatMarketTime(a.visit.checkInAt, recordMarket) : '—',
         productsDiscussed: a.visit?.productsDiscussed?.join(', ') || 'Heavy Duty Lubricants & Coolants',
         status,
         callAttempts: a.attempts.length,
-        callNotes: a.attempts.length > 0 ? a.attempts[a.attempts.length - 1].callNotes || undefined : undefined,
-        disputeFindings: a.disputeNotes || undefined,
-        auditedBy: a.attempts.length > 0 ? a.attempts[a.attempts.length - 1].auditorName : undefined,
-        auditedAt: a.attempts.length > 0 ? new Date(a.attempts[a.attempts.length - 1].dialedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : undefined,
+        callNotes: parsedCallNotes.cleanNotes,
+        productsConfirmed: parsedCallNotes.productsConfirmed,
+        productsConfirmedLabel: parsedCallNotes.productsConfirmedLabel,
+        disputeFindings: parsedDispute.findings,
+        secondaryContact: parsedDispute.secondaryContact,
+        auditedBy: lastAttempt?.auditorName,
+        auditedAt: lastAttempt?.dialedAt ? formatMarketTime(lastAttempt.dialedAt, recordMarket) : undefined,
         resolvedBy: a.resolvedBy && !/^[0-9a-f-]{36}$/i.test(a.resolvedBy) ? a.resolvedBy : (a.resolvedBy ? 'Country Sales Head' : undefined),
         resolvedAt: a.resolvedAt ? new Date(a.resolvedAt).toLocaleDateString() : undefined,
         isRealRecord: true,
@@ -169,7 +251,7 @@ export const ClientAuditWorkbench: React.FC = () => {
     });
 
     return realMapped;
-  }, [realAudits]);
+  }, [realAudits, currentUser?.marketCode]);
 
   const handleOpenCallModal = (item: AuditQueueItem) => {
     setActiveCallItem(item);
@@ -201,10 +283,16 @@ export const ClientAuditWorkbench: React.FC = () => {
             ? 'reached_denied'
             : 'no_answer';
 
+        const formattedNotes = formatAuditCallNotes(
+          callNotes,
+          clientMetInPerson,
+          productsConfirmed
+        );
+
         const { error } = await managementService.recordClientAuditCall({
           auditRecordId: activeCallItem.id,
           callResult,
-          notes: callNotes,
+          notes: formattedNotes,
         });
 
         if (error) throw error;
@@ -265,10 +353,11 @@ export const ClientAuditWorkbench: React.FC = () => {
     if (activeDisputeItem.isRealRecord) {
       try {
         const decision = disputeDecision === 'cleared' ? 'rep_substantiated' : 'confirmed_violation';
+        const formattedReason = formatDisputeResolutionNotes(disputeFindings, secondaryContact);
         const { error } = await managementService.resolveClientAuditDispute({
           auditRecordId: activeDisputeItem.id,
           decision,
-          mandatoryReason: disputeFindings,
+          mandatoryReason: formattedReason,
         });
 
         if (error) throw error;
@@ -650,7 +739,20 @@ export const ClientAuditWorkbench: React.FC = () => {
                         Audit Disposition
                       </span>
                       {item.callNotes ? (
-                        <p className="text-[11px] text-slate-700 italic">&ldquo;{item.callNotes}&rdquo;</p>
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] text-slate-700 italic">&ldquo;{item.callNotes}&rdquo;</p>
+                          {item.productsConfirmedLabel && (
+                            <span
+                              className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                item.productsConfirmed === false
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              }`}
+                            >
+                              Products Discussed: {item.productsConfirmedLabel}
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <p className="text-[11px] text-slate-500 italic">
                           No call logged yet. Follow standard verification script.
@@ -797,33 +899,39 @@ export const ClientAuditWorkbench: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pt-2 border-t border-slate-200">
-                  <label className="font-bold text-slate-900 block">
-                    2. Were the claimed products discussed or inspected?
-                  </label>
-                  <div className="flex items-center gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
-                      <input
-                        type="radio"
-                        name="productsConfirmed"
-                        checked={productsConfirmed}
-                        onChange={() => setProductsConfirmed(true)}
-                        className="text-brand-blue"
-                      />
-                      Yes, confirmed discussion
+                {clientMetInPerson !== 'unreachable' ? (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                    <label className="font-bold text-slate-900 block">
+                      2. Were the claimed products discussed or inspected?
                     </label>
-                    <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
-                      <input
-                        type="radio"
-                        name="productsConfirmed"
-                        checked={!productsConfirmed}
-                        onChange={() => setProductsConfirmed(false)}
-                        className="text-brand-blue"
-                      />
-                      No / Different topic
-                    </label>
+                    <div className="flex items-center gap-4">
+                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input
+                          type="radio"
+                          name="productsConfirmed"
+                          checked={productsConfirmed}
+                          onChange={() => setProductsConfirmed(true)}
+                          className="text-brand-blue"
+                        />
+                        Yes, confirmed discussion
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input
+                          type="radio"
+                          name="productsConfirmed"
+                          checked={!productsConfirmed}
+                          onChange={() => setProductsConfirmed(false)}
+                          className="text-brand-blue"
+                        />
+                        No / Different topic
+                      </label>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="pt-2 border-t border-slate-200 text-[11px] text-slate-500 italic">
+                    Product discussion confirmation applies once the client contact is reached.
+                  </div>
+                )}
               </div>
 
               {/* Call Notes Input */}
@@ -902,6 +1010,11 @@ export const ClientAuditWorkbench: React.FC = () => {
                 <p className="italic text-rose-900 bg-white p-2 rounded border border-rose-200 text-[11px]">
                   &ldquo;{activeDisputeItem.callNotes}&rdquo;
                 </p>
+                {activeDisputeItem.productsConfirmedLabel && (
+                  <div className="text-[11px] text-slate-700 font-semibold">
+                    Products Discussed Check: <span className="text-rose-800">{activeDisputeItem.productsConfirmedLabel}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[11px] pt-1 text-slate-600">
                   <span>Claimed Rep: {activeDisputeItem.repName}</span>
                   <span>Contact: {activeDisputeItem.contactName} ({activeDisputeItem.contactPhone})</span>

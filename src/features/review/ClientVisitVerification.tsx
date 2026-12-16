@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/context/AuthContext';
 import { useMarketConfig } from '@/context/MarketConfigContext';
 import { managementService, RealVisitVerificationRecord } from '@/services/managementService';
+import { formatMarketTime } from '@/services/attendanceService';
 import { emitBadgeCountsChanged } from '@/utils/badgeSync';
 import { PhotoLightboxModal, LightboxPhoto } from '@/components/ui/photo-lightbox-modal';
 import {
@@ -187,6 +188,8 @@ export const ClientVisitVerification: React.FC = () => {
         else auditStatus = 'pending_call';
       }
 
+      const recordMarket = v.marketCode || currentUser?.marketCode || 'NG';
+
       return {
         id: v.id,
         repName: v.repName,
@@ -194,8 +197,8 @@ export const ClientVisitVerification: React.FC = () => {
         branchName: v.branchName,
         category: v.category,
         workDate: v.workDate,
-        checkInTime: v.checkInAt ? new Date(v.checkInAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WAT' : '—',
-        checkOutTime: v.checkOutAt ? new Date(v.checkOutAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WAT' : 'In Progress',
+        checkInTime: v.checkInAt ? formatMarketTime(v.checkInAt, recordMarket) : '—',
+        checkOutTime: v.checkOutAt ? formatMarketTime(v.checkOutAt, recordMarket) : 'In Progress',
         duration: v.durationMinutes !== null ? `${v.durationMinutes} mins` : 'Active',
         locationStatus: isVerified ? 'location_verified' : isApprovedUnverified ? 'manager_approved_unverified' : 'unverified',
         geofenceResult: {
@@ -222,7 +225,7 @@ export const ClientVisitVerification: React.FC = () => {
               fleetSize: v.meetingLog.fleetSizeOrVolume || 'Standard Fleet',
               narrativeOutcome: v.meetingLog.outcomeNarrative,
               nextStepText: v.meetingLog.nextStepText,
-              submittedAt: v.meetingLog.submittedAt ? new Date(v.meetingLog.submittedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WAT' : 'Logged',
+              submittedAt: v.meetingLog.submittedAt ? formatMarketTime(v.meetingLog.submittedAt, recordMarket) : 'Logged',
               businessCardPhotoPath: v.meetingLog.businessCardPhotoPath || null,
             }
           : (() => {

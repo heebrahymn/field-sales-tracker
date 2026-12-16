@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useMarketConfig } from '@/context/MarketConfigContext';
 import {
   attendanceService,
+  getMarketTimezoneAbbr,
   getMarketWorkDate,
 } from '@/services/attendanceService';
 import {
@@ -633,7 +634,7 @@ export const SalesHeadDashboardPreview: React.FC<SalesHeadDashboardPreviewProps>
 
             <span className="text-[11px] text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200 hidden sm:inline-block">
               {summaryTimeframe === 'daily'
-                ? 'Provisional live events • Cutoff at 19:00 WAT'
+                ? `Provisional live events • Cutoff at 19:00 ${getMarketTimezoneAbbr(currentUser?.marketCode)}`
                 : summaryTimeframe === 'weekly'
                 ? 'Workweek Rollup (Last 7 Days) • Updated live'
                 : 'Quarter to Date • Updated live'}

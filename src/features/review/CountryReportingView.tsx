@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { managementService, RealVisitVerificationRecord } from '@/services/managementService';
+import { formatMarketTime } from '@/services/attendanceService';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -110,7 +111,7 @@ export const CountryReportingView: React.FC<CountryReportingViewProps> = ({ mark
     return realVisits.map((v) => {
       const checkInDate = v.workDate || (v.checkInAt ? v.checkInAt.slice(0, 10) : new Date().toISOString().slice(0, 10));
       const checkInTime = v.checkInAt
-        ? new Date(v.checkInAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WAT'
+        ? formatMarketTime(v.checkInAt, v.marketCode || currentUser?.marketCode || 'NG')
         : '--:--';
 
       let status: GranularVisitRecord['status'];
