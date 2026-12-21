@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Direct Site Reactivation (`src/features/admin/HqClientDirectory.tsx`):** Added **Reactivate Site** and confirmation modal with mandatory audit rationale alongside disabled **Decommissioned** buttons on `inactive` client cards.
 - **Badge & Notification Alignment (`src/components/layout/DesktopSidebar.tsx`, `NotificationsMenu.tsx`, `src/utils/badgeSync.ts`):** Aligned both Country Sales Head (**Location Audits**) and HQ Admin (**Location Audits** / **Location Lifecycle Requests**) sidebar counts and notification bell alerts to `client_location_audits`.
 
+### Live HQ Admin Reporting & Audited CSV Data Exports (2026-12-21)
+- **Live Multi-Report Export Service (`src/services/hqReportingService.ts`):** Replaced the simulated 3-row placeholder generator with live Supabase report builders for all 6 HQ operational reports (`attendance_master`, `visit_activity_master`, `country_performance_comparison`, `exceptions_and_disputes`, `device_inventory_mdm`, `system_admin_audit`) supporting market scoping (`ALL`/`NG`/`ZM`/`MW`), presets + **Custom Date Range**, market-aware `WAT`/`CAT` formatting, `fetchAllPaginatedRows` pagination, and CWE-1236 formula-injection sanitization (`sanitizeCsvCell`).
+- **Persisted Export Audit History (`src/features/admin/HqReportingExport.tsx`):** Wired every HQ Admin download to insert an immutable audit entry into `public.export_jobs` and replaced the in-memory mock table with a live paginated, market-filterable **Audit Trail & Download History** showing real row counts, session file sizes, and both HQ Admin and Country Sales Head export runs.
+
 ---
 
 ## [Release Candidate 1.0.3 - Client Registration RLS Fix, Vercel API Routing & App-Wide User-Friendly Error Messages] (2026-11-24)
