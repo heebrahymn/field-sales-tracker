@@ -497,15 +497,15 @@ export const HqReportingExport: React.FC = () => {
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[840px] text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px] tracking-wider">
                 <tr>
-                  <th className="py-3 px-4">Export ID &amp; Report</th>
-                  <th className="py-3 px-3">Market Territory</th>
-                  <th className="py-3 px-3">Requested By</th>
-                  <th className="py-3 px-3">Rows Extracted</th>
-                  <th className="py-3 px-3">Format Standard</th>
-                  <th className="py-3 px-4 text-right">Downloaded At</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Export ID &amp; Report</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Market Territory</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Requested By</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Rows Extracted</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Format Standard</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">Downloaded At</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -520,29 +520,79 @@ export const HqReportingExport: React.FC = () => {
                 ) : (
                   paginatedHistory.map((h) => {
                     const sizeLabel = sessionFileSizes[h.id] || h.fileSizeLabel;
+                    const roleSuffix = h.requestedByRole ? ` (${h.requestedByRole})` : '';
+                    const actorName =
+                      roleSuffix && h.requestedBy.endsWith(roleSuffix)
+                        ? h.requestedBy.slice(0, -roleSuffix.length)
+                        : h.requestedBy;
+                    const firstSpaceIdx = h.timestampDisplay.indexOf(' ');
+                    const datePart =
+                      firstSpaceIdx > 0 ? h.timestampDisplay.slice(0, firstSpaceIdx) : h.timestampDisplay;
+                    const timePart =
+                      firstSpaceIdx > 0 ? h.timestampDisplay.slice(firstSpaceIdx + 1) : '';
+
                     return (
-                      <tr key={h.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4">
-                          <div>
-                            <p className="font-mono font-bold text-brand-blue text-xs">
+                      <tr key={h.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3.5 px-4 align-middle">
+                          <div className="space-y-0.5 max-w-[290px]">
+                            <p className="font-mono font-bold text-brand-blue text-xs leading-tight">
                               #{h.id.slice(0, 8).toUpperCase()}
                             </p>
-                            <p className="text-[11px] font-semibold text-slate-800">{h.reportName}</p>
+                            <p className="text-xs font-semibold text-slate-800 leading-snug">
+                              {h.reportName}
+                            </p>
                           </div>
                         </td>
-                        <td className="py-3 px-3 font-semibold text-slate-700">{h.marketName}</td>
-                        <td className="py-3 px-3 text-slate-600">{h.requestedBy}</td>
-                        <td className="py-3 px-3 font-mono text-slate-700">
-                          {h.rowCount.toLocaleString()} {h.rowCount === 1 ? 'row' : 'rows'}
-                          {sizeLabel ? ` (${sizeLabel})` : ''}
+                        <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                              {h.marketCode}
+                            </span>
+                            <span className="font-semibold text-slate-700">{h.marketName}</span>
+                          </div>
                         </td>
-                        <td className="py-3 px-3">
-                          <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-300">
-                            {h.fileType}
+                        <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                          <div className="space-y-0.5">
+                            <p className="font-semibold text-slate-800 leading-tight">{actorName}</p>
+                            {h.requestedByRole && (
+                              <p className="text-[11px] text-slate-500 leading-tight">
+                                {h.requestedByRole}
+                              </p>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                          <div className="space-y-0.5">
+                            <p className="font-semibold tabular-nums text-slate-800 leading-tight">
+                              {h.rowCount.toLocaleString()} {h.rowCount === 1 ? 'row' : 'rows'}
+                            </p>
+                            {sizeLabel && (
+                              <p className="text-[11px] font-mono text-slate-500 leading-tight">
+                                {sizeLabel}
+                              </p>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                          <span
+                            title={h.fileType}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200"
+                          >
+                            <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                            {h.formulaEscaped ? 'CSV • CWE-1236 Safe' : 'CSV (RFC 4180)'}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-[11px] text-slate-500">
-                          {h.timestampDisplay}
+                        <td className="py-3.5 px-4 align-middle text-right whitespace-nowrap">
+                          <div className="space-y-0.5">
+                            <p className="font-mono font-semibold text-slate-800 text-[11px] leading-tight">
+                              {datePart}
+                            </p>
+                            {timePart && (
+                              <p className="font-mono text-[11px] text-slate-500 leading-tight">
+                                {timePart}
+                              </p>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

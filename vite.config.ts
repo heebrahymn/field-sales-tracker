@@ -109,7 +109,7 @@ function adminApiDevPlugin(): Plugin {
 
 
 
-        if (isClientRegisterEndpoint || isClientsEndpoint || isLocationAuditEndpoint) {
+        if (isClientRegisterEndpoint || isClientsEndpoint || isLocationAuditEndpoint || isUserEndpoint) {
 
           try {
 
@@ -139,7 +139,9 @@ function adminApiDevPlugin(): Plugin {
 
 
             const { default: registerHandler } = await import(
-              isLocationAuditEndpoint
+              isUserEndpoint
+                ? './api/admin/users'
+                : isLocationAuditEndpoint
                 ? './api/audit/location'
                 : isClientsEndpoint
                 ? './api/admin/clients'
@@ -183,255 +185,13 @@ function adminApiDevPlugin(): Plugin {
 
             res.writeHead(500, { 'Content-Type': 'application/json' });
 
-            res.end(JSON.stringify({ error: 'Unable to complete client registration right now. Please try again.' }));
+            res.end(JSON.stringify({ error: 'Unable to complete request right now. Please try again.' }));
 
             return;
 
           }
 
         }
-
-
-
-        if (isUserEndpoint) {
-
-          try {
-
-          // 1. Verify caller Authorization token
-
-          const authHeader = req.headers['authorization'];
-
-          if (!authHeader || !authHeader.startsWith('Bearer ')) {
-
-            res.writeHead(401, { 'Content-Type': 'application/json' });
-
-            res.end(JSON.stringify({ error: 'Unauthorized: Missing Bearer token' }));
-
-            return;
-
-          }
-
-
-
-          const token = authHeader.replace(/^Bearer\s+/i, '');
-
-          const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
-
-            headers: {
-
-              apikey: anonKey,
-
-              Authorization: `Bearer ${token}`,
-
-            },
-
-          });
-
-
-
-          if (!userResp.ok) {
-
-            res.writeHead(401, { 'Content-Type': 'application/json' });
-
-            res.end(JSON.stringify({ error: 'Unauthorized: Invalid session token' }));
-
-            return;
-
-          }
-
-
-
-          const caller = await userResp.json();
-
-          const callerId = caller.id;
-
-
-
-          // 2. Verify caller role in public.profiles is active hq_admin
-
-          const profileResp = await fetch(
-
-            `${supabaseUrl}/rest/v1/profiles?id=eq.${callerId}&select=role,is_active`,
-
-            {
-
-              headers: {
-
-                apikey: serviceKey,
-
-                Authorization: `Bearer ${serviceKey}`,
-
-              },
-
-            }
-
-          );
-
-
-
-          const profiles = await profileResp.json();
-
-          if (!profiles || profiles.length === 0 || profiles[0].role !== 'hq_admin' || !profiles[0].is_active) {
-
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-
-            res.end(JSON.stringify({ error: 'Forbidden: Only active HQ Administrators can perform this action' }));
-
-            return;
-
-          }
-
-
-
-          // 3. Read body
-
-          const buffers: Buffer[] = [];
-
-          for await (const chunk of req) {
-
-            buffers.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-
-          }
-
-          const rawBody = Buffer.concat(buffers).toString('utf-8');
-
-          const body = rawBody ? JSON.parse(rawBody) : {};
-
-
-
-          const action = body.action || (req.method === 'DELETE' ? 'delete_user' : '');
-
-          const targetUserId = body.userId;
-
-
-
-          if (!targetUserId) {
-
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-
-            res.end(JSON.stringify({ error: 'userId is required' }));
-
-            return;
-
-          }
-
-
-
-          if (action === 'reset_password') {
-
-            const newPassword = body.newPassword;
-
-            if (!newPassword || newPassword.length < 8) {
-
-              res.writeHead(400, { 'Content-Type': 'application/json' });
-
-              res.end(JSON.stringify({ error: 'newPassword must be at least 8 characters' }));
-
-              return;
-
-            }
-
-
-
-            const updateResp = await fetch(`${supabaseUrl}/auth/v1/admin/users/${targetUserId}`, {
-
-              method: 'PUT',
-
-              headers: {
-
-                apikey: serviceKey,
-
-                Authorization: `Bearer ${serviceKey}`,
-
-                'Content-Type': 'application/json',
-
-              },
-
-              body: JSON.stringify({ password: newPassword }),
-
-            });
-
-
-
-            if (!updateResp.ok) {
-
-              const errData = await updateResp.json();
-
-              res.writeHead(updateResp.status, { 'Content-Type': 'application/json' });
-
-              res.end(JSON.stringify({ error: errData.message || 'Failed to update user password' }));
-
-              return;
-
-            }
-
-
-
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-
-            res.end(JSON.stringify({ success: true, message: 'Password updated successfully' }));
-
-            return;
-
-          }
-
-
-
-          if (action === 'delete_user') {
-
-            const deleteResp = await fetch(`${supabaseUrl}/auth/v1/admin/users/${targetUserId}`, {
-
-              method: 'DELETE',
-
-              headers: {
-
-                apikey: serviceKey,
-
-                Authorization: `Bearer ${serviceKey}`,
-
-              },
-
-            });
-
-
-
-            if (!deleteResp.ok) {
-
-              const errData = await deleteResp.json();
-
-              res.writeHead(deleteResp.status, { 'Content-Type': 'application/json' });
-
-              res.end(JSON.stringify({ error: errData.message || 'Failed to delete auth user' }));
-
-              return;
-
-            }
-
-
-
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-
-            res.end(JSON.stringify({ success: true, message: 'User deleted successfully' }));
-
-            return;
-
-          }
-
-
-
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-
-          res.end(JSON.stringify({ error: `Unknown action: ${action}` }));
-
-        } catch (err: any) {
-
-          res.writeHead(500, { 'Content-Type': 'application/json' });
-
-          res.end(JSON.stringify({ error: err.message || 'Internal server error' }));
-
-        }
-
-      }
 
 
 

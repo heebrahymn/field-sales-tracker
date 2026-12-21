@@ -749,14 +749,6 @@ export const BranchApprovalsQueue: React.FC = () => {
                       : 'Run Location Check'}
                   </Button>
                   <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleOpenDecision(item)}
-                    className="text-xs h-9 px-3.5 font-semibold border-slate-300 bg-white"
-                  >
-                    Inspect Location Evidence
-                  </Button>
-                  <Button
                     size="sm"
                     onClick={() => {
                       if (isTestEnv) {
@@ -765,7 +757,7 @@ export const BranchApprovalsQueue: React.FC = () => {
                         handleOpenDecision(item);
                       }
                     }}
-                    className="text-xs h-9 px-4 font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs"
+                    className="text-xs h-9 px-4 font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs cursor-pointer"
                   >
                     Review & Approve Pin
                   </Button>

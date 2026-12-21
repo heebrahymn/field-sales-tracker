@@ -1,9 +1,9 @@
-// Vercel Serverless Function: HQ Admin User Password Reset & User Account Removal
+// Vercel Serverless Function: HQ Admin User Telemetry (GET), Password Reset & User Account Removal
 // Strictly enforces active hq_admin role verification before executing privileged operations.
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== 'POST' && req.method !== 'DELETE') {
-    res.setHeader('Allow', ['POST', 'DELETE']);
+  if (req.method !== 'GET' && req.method !== 'POST' && req.method !== 'DELETE') {
+    res.setHeader('Allow', ['GET', 'POST', 'DELETE']);
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
   }
 
@@ -54,7 +54,56 @@ export default async function handler(req: any, res: any) {
       return res.status(403).json({ error: 'Forbidden: Only active HQ Administrators can perform this action' });
     }
 
-    // 3. Parse action and userId
+    // 3. GET — Return real auth sign-in & MFA verification telemetry (least-privilege fields only)
+    if (req.method === 'GET') {
+      const authMeta: Record<
+        string,
+        { lastSignInAt: string | null; emailConfirmedAt: string | null; mfaEnabled: boolean }
+      > = {};
+
+      for (let page = 1; page <= 5; page++) {
+        const listResp = await fetch(
+          `${supabaseUrl}/auth/v1/admin/users?page=${page}&per_page=1000`,
+          {
+            headers: {
+              apikey: serviceKey,
+              Authorization: `Bearer ${serviceKey}`,
+            },
+          }
+        );
+
+        if (!listResp.ok) {
+          const errData = await listResp.json().catch(() => ({}));
+          return res
+            .status(listResp.status)
+            .json({ error: errData.message || 'Failed to read user login activity' });
+        }
+
+        const payload = await listResp.json();
+        const batch: any[] = Array.isArray(payload?.users)
+          ? payload.users
+          : Array.isArray(payload)
+          ? payload
+          : [];
+
+        for (const u of batch) {
+          if (!u?.id) continue;
+          const factors = Array.isArray(u.factors) ? u.factors : [];
+          const hasVerifiedMfa = factors.some((f: any) => f?.status === 'verified');
+          authMeta[u.id] = {
+            lastSignInAt: u.last_sign_in_at || null,
+            emailConfirmedAt: u.email_confirmed_at || null,
+            mfaEnabled: hasVerifiedMfa,
+          };
+        }
+
+        if (batch.length < 1000) break;
+      }
+
+      return res.status(200).json({ users: authMeta });
+    }
+
+    // 4. Parse action and userId for POST / DELETE
     const body = req.body || {};
     const action = body.action || (req.method === 'DELETE' ? 'delete_user' : '');
     const targetUserId = body.userId;

@@ -115,6 +115,10 @@ export interface HqUserRecord {
     status: string;
   } | null;
   createdAt: string;
+  lastSignInAt?: string | null;
+  lastActiveAt?: string | null;
+  lastActiveSource?: 'sign_in' | 'attendance' | 'visit' | 'approval' | 'export' | 'pin_proposal' | null;
+  mfaEnabled?: boolean;
 }
 
 export interface ProvisionUserPayload {
@@ -510,6 +514,129 @@ export const adminService = {
         return { data: [], error: new Error(error.message) };
       }
 
+      const userIds = (data || []).map((row: any) => row.id).filter(Boolean);
+
+      // Enrich with real auth sign-in/MFA telemetry + latest operational activity across live tables
+      type ActivitySource = 'sign_in' | 'attendance' | 'visit' | 'approval' | 'export' | 'pin_proposal';
+      const authMetaMap: Record<
+        string,
+        { lastSignInAt: string | null; mfaEnabled: boolean }
+      > = {};
+      const latestActivityMap = new Map<string, { at: string; ms: number; source: ActivitySource }>();
+
+      const recordActivity = (userId: string | null | undefined, iso: string | null | undefined, source: ActivitySource) => {
+        if (!userId || !iso) return;
+        const ms = Date.parse(iso);
+        if (Number.isNaN(ms)) return;
+        const existing = latestActivityMap.get(userId);
+        if (!existing || ms > existing.ms) {
+          latestActivityMap.set(userId, { at: iso, ms, source });
+        }
+      };
+
+      if (userIds.length > 0) {
+        const fetchAuthMeta = async () => {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const accessToken = sessionData?.session?.access_token;
+            if (!accessToken || typeof fetch !== 'function') return;
+            const resp = await fetch('/api/admin/users', {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+              },
+            });
+            if (!resp.ok) return;
+            const payload = await resp.json();
+            if (payload?.users && typeof payload.users === 'object') {
+              for (const [uid, meta] of Object.entries<any>(payload.users)) {
+                authMetaMap[uid] = {
+                  lastSignInAt: meta?.lastSignInAt || null,
+                  mfaEnabled: Boolean(meta?.mfaEnabled),
+                };
+                if (meta?.lastSignInAt) {
+                  recordActivity(uid, meta.lastSignInAt, 'sign_in');
+                }
+              }
+            }
+          } catch {
+            // Non-blocking fallback to operational tables when serverless endpoint is unavailable
+          }
+        };
+
+        const [attRes, visRes, pinPropRes, pinRevRes, auditRes, exportRes] = await Promise.allSettled([
+          supabase
+            .from('attendance_days')
+            .select('user_id, started_at, ended_at')
+            .in('user_id', userIds)
+            .order('started_at', { ascending: false })
+            .limit(500),
+          supabase
+            .from('visits')
+            .select('user_id, check_in_at, check_out_at')
+            .in('user_id', userIds)
+            .order('check_in_at', { ascending: false })
+            .limit(500),
+          supabase
+            .from('branch_location_pins')
+            .select('proposed_by, proposed_at')
+            .in('proposed_by', userIds)
+            .order('proposed_at', { ascending: false })
+            .limit(500),
+          supabase
+            .from('branch_location_pins')
+            .select('reviewed_by, reviewed_at')
+            .in('reviewed_by', userIds)
+            .not('reviewed_at', 'is', null)
+            .order('reviewed_at', { ascending: false })
+            .limit(500),
+          supabase
+            .from('approval_audit')
+            .select('actor_id, timestamp')
+            .in('actor_id', userIds)
+            .order('timestamp', { ascending: false })
+            .limit(500),
+          supabase
+            .from('export_jobs')
+            .select('downloaded_by, downloaded_at')
+            .in('downloaded_by', userIds)
+            .order('downloaded_at', { ascending: false })
+            .limit(200),
+          fetchAuthMeta(),
+        ]);
+
+        if (attRes.status === 'fulfilled' && Array.isArray(attRes.value.data)) {
+          for (const r of attRes.value.data as any[]) {
+            recordActivity(r.user_id, r.ended_at || r.started_at, 'attendance');
+          }
+        }
+        if (visRes.status === 'fulfilled' && Array.isArray(visRes.value.data)) {
+          for (const r of visRes.value.data as any[]) {
+            recordActivity(r.user_id, r.check_out_at || r.check_in_at, 'visit');
+          }
+        }
+        if (pinPropRes.status === 'fulfilled' && Array.isArray(pinPropRes.value.data)) {
+          for (const r of pinPropRes.value.data as any[]) {
+            recordActivity(r.proposed_by, r.proposed_at, 'pin_proposal');
+          }
+        }
+        if (pinRevRes.status === 'fulfilled' && Array.isArray(pinRevRes.value.data)) {
+          for (const r of pinRevRes.value.data as any[]) {
+            recordActivity(r.reviewed_by, r.reviewed_at, 'approval');
+          }
+        }
+        if (auditRes.status === 'fulfilled' && Array.isArray(auditRes.value.data)) {
+          for (const r of auditRes.value.data as any[]) {
+            recordActivity(r.actor_id, r.timestamp, 'approval');
+          }
+        }
+        if (exportRes.status === 'fulfilled' && Array.isArray(exportRes.value.data)) {
+          for (const r of exportRes.value.data as any[]) {
+            recordActivity(r.downloaded_by, r.downloaded_at, 'export');
+          }
+        }
+      }
+
       const records: HqUserRecord[] = (data || []).map((row: any) => {
         const assignments = row['device_assignments!device_assignments_salesperson_id_fkey'] || row.device_assignments || [];
         const activeAssignment = assignments.find((a: any) => Boolean(a.is_current) && !a.returned_at);
@@ -518,6 +645,8 @@ export const adminService = {
           rawDev && rawDev.inventory_status !== 'available' && rawDev.inventory_status !== 'returned'
             ? rawDev
             : null;
+        const authMeta = authMetaMap[row.id];
+        const latestActivity = latestActivityMap.get(row.id);
 
         return {
           id: row.id,
@@ -537,6 +666,10 @@ export const adminService = {
               }
             : null,
           createdAt: row.created_at,
+          lastSignInAt: authMeta?.lastSignInAt ?? null,
+          lastActiveAt: latestActivity?.at ?? authMeta?.lastSignInAt ?? null,
+          lastActiveSource: latestActivity?.source ?? (authMeta?.lastSignInAt ? 'sign_in' : null),
+          mfaEnabled: authMeta?.mfaEnabled ?? false,
         };
       });
 

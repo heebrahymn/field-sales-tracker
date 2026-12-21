@@ -45,10 +45,51 @@ export interface AdminUserRecord {
   assignedDeviceTag?: string;
   assignedDeviceModel?: string;
   lastLogin: string;
+  lastActiveAt?: string | null;
+  lastSignInAt?: string | null;
+  lastActiveSourceLabel?: string | null;
   mfaEnabled: boolean;
   createdAt: string;
   managerName?: string;
   notes?: string;
+}
+
+const isSalesHeadRole = (role: string): boolean =>
+  role === 'country_sales_head' || role === 'sales_head';
+
+const LAST_ACTIVE_SOURCE_LABELS: Record<string, string> = {
+  sign_in: 'Signed in',
+  attendance: 'Attendance check-in',
+  visit: 'Field visit',
+  pin_proposal: 'Client pin submitted',
+  approval: 'Review action',
+  export: 'Report export',
+};
+
+function formatLastActiveTimestamp(
+  iso: string | null | undefined,
+  marketCode: MarketCode | 'ALL'
+): string {
+  if (!iso) return 'Pending First Login';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return 'Pending First Login';
+  const timeZone =
+    marketCode === 'ZM'
+      ? 'Africa/Lusaka'
+      : marketCode === 'MW'
+      ? 'Africa/Blantyre'
+      : 'Africa/Lagos';
+  const tzLabel = marketCode === 'ZM' || marketCode === 'MW' ? 'CAT' : 'WAT';
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(dt);
+  return `${formatted} ${tzLabel}`;
 }
 
 const isTestEnv =
@@ -99,28 +140,39 @@ export const HqUserManagement: React.FC = () => {
     setIsLoadingUsers(false);
 
     if (data && data.length > 0) {
-      const mappedLiveUsers: AdminUserRecord[] = data.map((p) => ({
-        id: p.id,
-        name: p.fullName,
-        email: p.email,
-        phone: p.phone || '—',
-        role: (p.role === 'sales_head' ? 'country_sales_head' : p.role) as UserRole,
-        marketCode: (p.marketCode as MarketCode) || 'ALL',
-        marketName:
-          p.marketCode === 'NG'
-            ? 'Nigeria (Lagos Hub)'
-            : p.marketCode === 'ZM'
-            ? 'Zambia (Lusaka Hub)'
-            : p.marketCode === 'MW'
-            ? 'Malawi (Blantyre Hub)'
-            : 'All Markets (HQ Regional)',
-        status: p.isActive ? 'active' : 'deactivated',
-        assignedDeviceTag: p.assignedDevice?.assetTag || 'Unassigned Handset',
-        assignedDeviceModel: p.assignedDevice?.model || undefined,
-        lastLogin: 'Active / Pending First Login',
-        mfaEnabled: p.role === 'hq_admin',
-        createdAt: p.createdAt ? p.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
-      }));
+      const mappedLiveUsers: AdminUserRecord[] = data.map((p) => {
+        const resolvedMarket = (p.marketCode as MarketCode) || 'ALL';
+        const effectiveActiveIso = p.lastActiveAt || p.lastSignInAt || null;
+        return {
+          id: p.id,
+          name: p.fullName,
+          email: p.email,
+          phone: p.phone || '—',
+          role: (p.role === 'sales_head' ? 'country_sales_head' : p.role) as UserRole,
+          marketCode: resolvedMarket,
+          marketName:
+            p.marketCode === 'NG'
+              ? 'Nigeria (Lagos Hub)'
+              : p.marketCode === 'ZM'
+              ? 'Zambia (Lusaka Hub)'
+              : p.marketCode === 'MW'
+              ? 'Malawi (Blantyre Hub)'
+              : 'All Markets (HQ Regional)',
+          status: p.isActive ? 'active' : 'deactivated',
+          assignedDeviceTag: p.assignedDevice?.assetTag || 'Unassigned Handset',
+          assignedDeviceModel: p.assignedDevice?.model || undefined,
+          lastLogin: formatLastActiveTimestamp(effectiveActiveIso, resolvedMarket),
+          lastActiveAt: effectiveActiveIso,
+          lastSignInAt: p.lastSignInAt || null,
+          lastActiveSourceLabel: p.lastActiveSource
+            ? LAST_ACTIVE_SOURCE_LABELS[p.lastActiveSource] || null
+            : effectiveActiveIso
+            ? 'Signed in'
+            : null,
+          mfaEnabled: Boolean(p.mfaEnabled),
+          createdAt: p.createdAt ? p.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
+        };
+      });
 
       if (isMountedRef.current) {
         setUsers(mappedLiveUsers);
@@ -281,7 +333,12 @@ export const HqUserManagement: React.FC = () => {
       const matchesMarket =
         marketFilter === 'ALL' ? true : u.marketCode === marketFilter || u.marketCode === 'ALL';
 
-      const matchesRole = roleFilter === 'ALL' ? true : u.role === roleFilter;
+      const matchesRole =
+        roleFilter === 'ALL'
+          ? true
+          : isSalesHeadRole(roleFilter)
+          ? isSalesHeadRole(u.role)
+          : u.role === roleFilter;
 
       const matchesStatus = statusFilter === 'ALL' ? true : u.status === statusFilter;
 
@@ -618,7 +675,7 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
       setEditUserForm({
         fullName: userToEdit.name,
         phone: userToEdit.phone === '—' ? '' : userToEdit.phone,
-        role: userToEdit.role,
+        role: isSalesHeadRole(userToEdit.role) ? 'country_sales_head' : userToEdit.role,
         marketCode: userToEdit.marketCode,
         status: userToEdit.status === 'active' ? 'active' : 'deactivated',
       });
@@ -676,7 +733,10 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
       const updates = {
         full_name: editUserForm.fullName.trim(),
         phone_number: editUserForm.phone.trim(),
-        role: (editUserForm.role === 'country_sales_head' ? 'sales_head' : editUserForm.role) as any,
+        role: (isSalesHeadRole(editUserForm.role) ? 'country_sales_head' : editUserForm.role) as
+          | 'salesperson'
+          | 'country_sales_head'
+          | 'hq_admin',
         market_code: editUserForm.role === 'hq_admin' ? null : (editUserForm.marketCode === 'ALL' ? null : editUserForm.marketCode),
         is_active: editUserForm.status === 'active',
       };
@@ -928,7 +988,7 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
           <div>
             <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Country Sales Heads</p>
             <p className="text-2xl font-black text-slate-900 mt-0.5">
-              {users.filter((u) => u.role === 'sales_head' || u.role === 'country_sales_head').length}
+              {users.filter((u) => isSalesHeadRole(u.role)).length}
             </p>
             <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200">
               1 per National Market
@@ -999,13 +1059,14 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
 
               {/* Role Filter */}
               <select
+                aria-label="Filter by role"
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value as any)}
                 className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-hidden focus:border-brand-blue"
               >
                 <option value="ALL">All Roles</option>
                 <option value="salesperson">Salesperson</option>
-                <option value="sales_head">Country Sales Head</option>
+                <option value="country_sales_head">Country Sales Head</option>
                 <option value="hq_admin">HQ Administrator</option>
               </select>
 
@@ -1136,7 +1197,7 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
                             'w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0',
                             user.role === 'hq_admin'
                               ? 'bg-purple-100 text-purple-700 border border-purple-200'
-                              : user.role === 'sales_head'
+                              : isSalesHeadRole(user.role)
                               ? 'bg-blue-100 text-brand-blue border border-blue-200'
                               : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                           )}
@@ -1158,27 +1219,27 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
                     <td className="py-3.5 px-3">
                       <div>
                         {user.role === 'hq_admin' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
-                            <Shield className="w-3 h-3 text-purple-600" />
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
+                            <Shield className="w-3 h-3 shrink-0 text-purple-600" />
                             HQ Administrator
                           </span>
                         )}
-                        {user.role === 'sales_head' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-blue bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                            <Shield className="w-3 h-3 text-brand-blue" />
+                        {isSalesHeadRole(user.role) && (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-brand-blue bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                            <Shield className="w-3 h-3 shrink-0 text-brand-blue" />
                             Country Sales Head
                           </span>
                         )}
                         {user.role === 'salesperson' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                            <Smartphone className="w-3 h-3 text-emerald-600" />
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            <Smartphone className="w-3 h-3 shrink-0 text-emerald-600" />
                             Salesperson
                           </span>
                         )}
                         <p className="text-[10px] text-slate-500 mt-1">
                           {user.role === 'salesperson'
                             ? 'Field capture only'
-                            : user.role === 'sales_head'
+                            : isSalesHeadRole(user.role)
                             ? 'Market review & approvals'
                             : 'Cross-market administration'}
                         </p>
@@ -1217,14 +1278,37 @@ Portal URL: ${typeof window !== 'undefined' ? window.location.origin : 'https://
                     {/* Last Active */}
                     <td className="py-3.5 px-3">
                       <div className="text-[11px] text-slate-600">
-                        <p className="font-medium">{user.lastLogin}</p>
-                        <div className="flex items-center gap-1 mt-0.5">
+                        {user.lastActiveAt ? (
+                          <p
+                            className="font-semibold text-slate-800 whitespace-nowrap tabular-nums"
+                            title={
+                              user.lastSignInAt
+                                ? `Last sign-in: ${formatLastActiveTimestamp(user.lastSignInAt, user.marketCode)}`
+                                : undefined
+                            }
+                          >
+                            {user.lastLogin}
+                          </p>
+                        ) : (
+                          <p className="font-medium text-slate-400 italic whitespace-nowrap">
+                            Pending First Login
+                          </p>
+                        )}
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          {user.lastActiveSourceLabel && (
+                            <span className="text-[10px] text-slate-500 font-medium">
+                              {user.lastActiveSourceLabel}
+                            </span>
+                          )}
+                          {user.lastActiveSourceLabel && (
+                            <span className="text-[10px] text-slate-300">•</span>
+                          )}
                           {user.mfaEnabled ? (
-                            <span className="text-[10px] text-emerald-700 flex items-center gap-0.5 font-semibold">
+                            <span className="text-[10px] text-emerald-700 inline-flex items-center gap-0.5 font-semibold whitespace-nowrap">
                               <CheckCircle2 className="w-2.5 h-2.5" /> MFA Active
                             </span>
                           ) : (
-                            <span className="text-[10px] text-amber-700 flex items-center gap-0.5 font-semibold">
+                            <span className="text-[10px] text-amber-700 inline-flex items-center gap-0.5 font-semibold whitespace-nowrap">
                               <AlertTriangle className="w-2.5 h-2.5" /> No MFA
                             </span>
                           )}
